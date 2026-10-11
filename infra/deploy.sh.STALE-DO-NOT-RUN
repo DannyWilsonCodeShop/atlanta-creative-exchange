@@ -1,4 +1,28 @@
 #!/bin/bash
+# =============================================================================
+# ⛔ STALE — DO NOT RUN. This script is kept only for historical reference.
+#
+# It deploys the ORIGINAL "API Gateway → Step Functions → DynamoDB" design via
+# the CloudFormation stack ACE-QuoteSystem (template.yaml). The LIVE system no
+# longer works that way: the SAME HTTP API (zuq0ae5dqf) was hand-rewired to a
+# single path-routing Lambda (ACE-QuoteHandler) with manually-added routes
+# (/quote, /notify, /create-user, /subscribe, /send-quote, and the /stripe/*
+# payment routes). The Lambda is NOT in the CloudFormation stack.
+#
+# Running `cloudformation deploy` with the old template.yaml would reconcile the
+# gateway back to the stale design — DELETING all the hand-added routes and
+# repointing the integration back to Step Functions. That BREAKS /quote,
+# /notify, and every /stripe/* route (payment plans / invoices / subscriptions).
+#
+# ✅ To deploy the live system, use:  infra/deploy-live.sh
+#    (updates the ACE-QuoteHandler Lambda code + ensures the gateway routes).
+#
+# Full architecture + reconciliation notes: infra/README-DEPLOY.md
+# =============================================================================
+echo "⛔ infra/deploy.sh is STALE and would BREAK the live gateway. Aborting." >&2
+echo "   Use infra/deploy-live.sh instead. See infra/README-DEPLOY.md." >&2
+exit 1
+
 set -e
 
 REGION="us-east-1"
