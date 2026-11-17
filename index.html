@@ -1,340 +1,263 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0e0e0e">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>Atlanta Creative Exchange | Build. Launch. Scale. Create.</title>
-    <meta name="description" content="Atlanta Creative Exchange is a cloud-native app development studio. We build custom web and mobile apps on AWS for founders, startups, and businesses — from first concept to launch, built to scale.">
-    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="favicon.png">
-    <link rel="stylesheet" href="styles.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e0e">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Atlanta Creative Exchange | App Development in Atlanta</title>
+<meta name="description" content="Atlanta Creative Exchange is an Atlanta app development company. We design and build web apps, mobile apps and AWS cloud backends, and we learn your business before we build.">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Playfair+Display:ital,wght@1,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="home.css">
+<script>document.documentElement.className='js'</script>
 </head>
 <body>
-    <header class="header">
-        <nav class="nav container">
-            <a href="#" class="logo">
-                <img src="Resources/Final Drafts-03.png" alt="Atlanta Creative Exchange logo">
-            </a>
-            <ul class="nav-links">
-                <li><a href="#services">Services</a></li>
-                <li><a href="#work">Work</a></li>
-                <li><a href="faq.html">Pricing</a></li>
-                <li><a href="#contact">Contact</a></li>
-                <li><a href="https://admin.atlantacreativeexchange.com" class="nav-portal-link">Client Portal</a></li>
-            </ul>
-            <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
-                <span></span>
-                <span></span>
-                <span></span>
-            </button>
-        </nav>
-    </header>
+<div class="progress" id="progress"></div>
 
-    <main>
-        <!-- Hero -->
-        <section class="hero-split">
-            <div class="hero-split-text">
-                <div class="hero-split-inner hero-reveal">
-                    <span class="hero-eyebrow">Atlanta &middot; Cloud-Native App Studio</span>
-                    <h1 class="hero-headline">Custom <span class="highlight-word">web</span> and <span class="highlight-word">mobile app</span> development.</h1>
-                    <p class="hero-statement">Building apps that build results. We design and build your software fast — then stick around to run it. Creative, hands-on, start to finish.</p>
-                    <div class="hero-cta">
-                        <button class="btn btn-primary" data-quote-trigger>Request a free demo</button>
-                        <a href="#services" class="btn btn-outline">What we build</a>
-                    </div>
-                    <p class="hero-trust">AWS&#8209;certified &middot; shipped production apps for EdTech, start-ups, small business, entertainment, social media &amp; corporate office support</p>
-                </div>
-            </div>
-            <div class="hero-split-media hero-reveal">
-                <!-- Video-ready: drop an .mp4/.webm into Resources and uncomment the <video> below;
-                     the <img> stays as the poster/fallback. -->
-                <!--
-                <video class="hero-video" autoplay muted loop playsinline poster="Resources/Images/hero-mobile-payment.jpg">
-                    <source src="Resources/Media/hero.webm" type="video/webm">
-                    <source src="Resources/Media/hero.mp4" type="video/mp4">
-                </video>
-                -->
-                <img src="Resources/Images/hero-mobile-payment.jpg" alt="A shop owner taking a mobile tap-to-pay payment from a customer">
-            </div>
-        </section>
+<header class="nav" id="nav">
+  <a href="#top" class="brand"><img src="Resources/optimized/logo-header.png" alt="Atlanta Creative Exchange" width="137" height="112"></a>
+  <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navMenu"><span></span><span></span><span></span></button>
+  <nav id="navMenu" aria-label="Main">
+    <a href="#why">Why ACE</a>
+    <a href="#process">Process</a>
+    <a href="#services">Services</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://admin.atlantacreativeexchange.com">Team Portal</a>
+    <a href="#contact" class="pill" data-quote-trigger>Start a project</a>
+  </nav>
+</header>
 
-        <!-- Thin credibility strip -->
-        <section class="trust-strip">
-            <div class="container">
-                <ul class="trust-strip-items">
-                    <li>EdTech</li>
-                    <li>Start-ups</li>
-                    <li>Small Business</li>
-                    <li>Entertainment</li>
-                    <li>Social Media</li>
-                    <li>Corporate Office Support</li>
-                </ul>
-            </div>
-        </section>
+<main>
+<section class="hero" id="top">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <p class="eyebrow">Atlanta Creative Exchange &middot; App Development</p>
+  <h1 class="mega">
+    <span class="line"><span>We build</span></span>
+    <span class="line"><span class="grad">apps</span> <span class="serif">people</span></span>
+    <span class="line"><span>actually use.</span></span>
+  </h1>
+  <p class="lead">Websites, web apps, mobile apps and the cloud behind them. Built to help you sell, track what works and keep orders moving, by one Atlanta team that learns your business before it builds.</p>
+  <a href="#contact" class="btn" data-quote-trigger>Talk to a developer <span aria-hidden="true">&rarr;</span></a>
+  <div class="scroll-cue">Scroll</div>
+</section>
+<section class="marquee" aria-hidden="true">
+  <div class="track" data-speed="1">
+    <span>Web Apps</span><span>Mobile Apps</span><span>UI/UX</span><span>AWS Cloud</span><span>MVPs</span><span>Support</span><span>Sales Apps</span><span>Analytics</span>
+    <span>Web Apps</span><span>Mobile Apps</span><span>UI/UX</span><span>AWS Cloud</span><span>MVPs</span><span>Support</span><span>Sales Apps</span><span>Analytics</span>
+  </div>
+</section>
 
-        <!-- Capabilities band -->
-        <section class="mission-band">
-            <div class="container">
-                <p class="mission-text">Atlanta Creative Exchange is a cloud-native development studio. We architect, build, deploy, and support production applications on AWS — the kind that start lean and grow with you instead of becoming a bottleneck.</p>
-                <div class="stat-row">
-                    <div class="stat">
-                        <span class="stat-num">100%</span>
-                        <span class="stat-label">AWS cloud-native, serverless-first</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-num">Idea&nbsp;&rarr;&nbsp;Launch</span>
-                        <span class="stat-label">Owned end to end</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-num">Secure</span>
-                        <span class="stat-label">By default, built to scale</span>
-                    </div>
-                </div>
-            </div>
-        </section>
+<section class="story prose" id="about">
+  <div class="split">
+    <div class="reveal">
+      <p class="eyebrow">Who we are</p>
+      <h2 class="head">A software team that talks like people.</h2>
+    </div>
+    <div class="copy reveal">
+      <p class="lead-body">Atlanta Creative Exchange is an app development company. We design, build and run web and mobile software for businesses that want a product they can be proud of and a team they can actually reach.</p>
+      <p>Most software projects go wrong in the gaps: between the person who sold it, the designer who drew it and the developer who built it. We close those gaps by keeping strategy, design and engineering in one room, working from one plan, and by starting with your business instead of a blank screen.</p>
+      <p>You will always know what is being built this week, why it matters and what it will cost. No jargon walls, no surprise invoices, and no handing your project to a stranger halfway through.</p>
+    </div>
+  </div>
+</section>
 
-        <!-- Services -->
-        <section id="services" class="services">
-            <div class="container">
-                <h2 class="section-title">What We Build</h2>
-                <p class="section-subtitle">Web apps, mobile apps, and the cloud backend that powers them — engineered for growth.</p>
-                <div class="mobile-hero-cta">
-                    <button class="btn btn-primary" data-quote-trigger>Request a free demo</button>
-                </div>
-                <div class="services-grid">
-                    <div class="service-card">
-                        <div class="service-image">
-                            <img src="Resources/Images/biz-phone-app.jpg" alt="A customer shopping a store's mobile app on a phone" loading="lazy">
-                        </div>
-                        <div class="service-body">
-                            <h3>Web &amp; Mobile Apps</h3>
-                            <p>Custom applications for iOS, Android, and the web. User accounts, dashboards, booking tools, data-driven platforms — the product your users actually need, done right.</p>
-                        </div>
-                    </div>
-                    <div class="service-card">
-                        <div class="service-image">
-                            <img src="Resources/Images/biz-laptop-founder.jpg" alt="A developer working across code on multiple screens" loading="lazy">
-                        </div>
-                        <div class="service-body">
-                            <h3>Cloud &amp; Backend (AWS)</h3>
-                            <p>Serverless architecture on AWS — Lambda, API Gateway, DynamoDB, Cognito, Amplify, S3, CloudFront. Cheap on day one, scales with usage, and secure by default.</p>
-                        </div>
-                    </div>
-                    <div class="service-card">
-                        <div class="service-image">
-                            <img src="Resources/Images/pexels-cottonbro-3584993.jpg" alt="Focused build work for a startup MVP" loading="lazy">
-                        </div>
-                        <div class="service-body">
-                            <h3>MVP &amp; Startup Builds</h3>
-                            <p>Launch fast with a focused MVP. We scope ruthlessly, ship the core, and give you something real to put in front of users and investors — without over-building.</p>
-                        </div>
-                    </div>
-                    <div class="service-card">
-                        <div class="service-image">
-                            <img src="Resources/Images/biz-ai-phone.jpg" alt="A generative-AI product open on a phone" loading="lazy">
-                        </div>
-                        <div class="service-body">
-                            <h3>AI-Enhanced Products</h3>
-                            <p>Generative AI integrated into real features, not slide decks. We handle model selection and the cost, latency, and safety trade-offs that make AI usable in production.</p>
-                        </div>
-                    </div>
-                    <div class="service-card">
-                        <div class="service-image">
-                            <img src="Resources/Images/biz-web-design.jpg" alt="Website layouts open on a designer's dual-monitor desk" loading="lazy">
-                        </div>
-                        <div class="service-body">
-                            <h3>Websites &amp; Platforms</h3>
-                            <p>Fast, responsive marketing sites, portfolios, and e-commerce — custom-built and conversion-focused, with a CMS so you can run it yourself after launch.</p>
-                        </div>
-                    </div>
-                    <div class="service-card">
-                        <div class="service-image">
-                            <img src="Resources/Images/biz-team.jpg" alt="A client and partner shaking hands over a laptop" loading="lazy">
-                        </div>
-                        <div class="service-body">
-                            <h3>Support &amp; Scale</h3>
-                            <p>We don't disappear at launch. Ongoing maintenance, monitoring, and feature work keep your app healthy and growing as your usage and roadmap expand.</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="services-cta">
-                    <a href="services-creative.html" class="btn btn-outline">See all services &amp; process &rarr;</a>
-                </div>
-            </div>
-        </section>
+<section class="statement full">
+  <h2 class="big reveal-words">From napkin sketch to App Store. One team, no hand-offs.</h2>
+</section>
 
-        <!-- Work / capability proof (no named projects) -->
-        <section id="work" class="proof">
-            <div class="container">
-                <h2 class="section-title">Shipped, Not Theoretical</h2>
-                <p class="section-subtitle">We build real products that reach real users — and we've done it across EdTech, music, and productivity tools.</p>
-                <div class="proof-grid">
-                    <div class="proof-card">
-                        <h3>Production, Not Prototypes</h3>
-                        <p>Our applications run in production serving real, active users — not demos that live only in a pitch deck. We build the version people actually use every day.</p>
-                    </div>
-                    <div class="proof-card">
-                        <h3>Modern AWS Stack</h3>
-                        <p>Built the way serious cloud apps are built: serverless compute, managed auth, scalable data, and global delivery — on Lambda, DynamoDB, Cognito, Amplify, S3, and CloudFront.</p>
-                    </div>
-                    <div class="proof-card">
-                        <h3>End-to-End Delivery</h3>
-                        <p>Architecture, development, deployment, and support — all under one roof. One team owns the outcome from the first requirement to the live product and beyond.</p>
-                    </div>
-                    <div class="proof-card">
-                        <h3>AI Where It Earns Its Place</h3>
-                        <p>We integrate generative AI into live features where it adds real value, navigating the accuracy, cost, and UX trade-offs that keep it practical rather than gimmicky.</p>
-                    </div>
-                </div>
-            </div>
-        </section>
+<section class="why prose" id="why">
+  <div class="sec-head reveal">
+    <p class="eyebrow">Why ACE</p>
+    <h2 class="head">Four reasons teams choose us.</h2>
+    <p class="intro">Choosing a development partner is a trust decision. Here is what you can expect from us, in plain terms, starting with how well we understand you.</p>
+  </div>
+  <div class="cards cards-4">
+    <div class="card reveal"><h3>We learn you first</h3><p>We study your offer, your current site or app and your plans before we design a screen, so what we build says what you actually sell.</p></div>
+    <div class="card reveal"><h3>One accountable team</h3><p>Design, engineering and cloud work sit under one roof. When something needs to change, there is one conversation to have and one team responsible for the answer.</p></div>
+    <div class="card reveal"><h3>Clear about ownership</h3><p>Whether you own the code depends on the package you choose, and we explain the options up front. Your business data is always yours.</p></div>
+    <div class="card reveal"><h3>Honest about scope</h3><p>We would rather tell you what to leave out of version one than pad a quote. Smaller first releases reach users sooner and teach you more.</p></div>
+  </div>
+</section>
 
-        <!-- Full-width parallax image break -->
-        <section class="image-break parallax" data-speed="0.3">
-            <img src="Resources/new/pexels-tranmautritam-326514.jpg" alt="Development workspace" loading="lazy">
-            <div class="image-break-overlay"></div>
-            <div class="image-break-text">
-                <p>From idea to launch — and ready to scale.</p>
-            </div>
-        </section>
+<section class="statement full">
+  <h2 class="big reveal-words">Software should help you make money, not just ship.</h2>
+</section>
+<section class="story prose" id="revenue">
+  <div class="sec-head reveal">
+    <p class="eyebrow">Apps that earn their keep</p>
+    <h2 class="head">Sell more, see what works, keep work flowing.</h2>
+    <p class="intro">A website or app is most useful when it sits close to your revenue. We build sites and products that help bring in customers, show you where they came from, and move each job from inquiry to delivery. Our process keeps your bottom line in view from the first sketch onward.</p>
+  </div>
+  <div class="cards cards-4">
+    <div class="card reveal"><h3>Apps and sites built to sell</h3><p>Storefronts, booking and quote flows, lead capture, payments and customer portals, designed around how your customers actually decide to buy, so the path from first visit to paid is short and clear.</p></div>
+    <div class="card reveal"><h3>Pixel tracking and analytics</h3><p>We set up conversion tracking, funnels and attribution, then bring it together in dashboards that help you see which channels, pages and offers bring in revenue. Tracking is built with consent and privacy in mind, including clear cookie consent and a privacy policy that matches what you collect.</p></div>
+    <div class="card reveal"><h3>Production, flowing</h3><p>We help automate the steps between &ldquo;can I get a price?&rdquo; and &ldquo;it&rsquo;s delivered&rdquo;: quotes, orders, invoicing and scheduling, so your team spends less time re-keying details and more time doing the work.</p></div>
+    <div class="card reveal"><h3>Built with growth in mind</h3><p>Businesses change, and the numbers often point somewhere new. We build so you can add an offering, a channel, a membership or a location without starting over, and we keep an eye out for opportunities as they come up.</p></div>
+  </div>
+</section>
+<section class="learn" id="process">
+  <div class="learn-head reveal">
+    <p class="eyebrow">How we work &middot; We learn your business before we build</p>
+    <h2 class="mega-head">Before we design anything, we learn what you&rsquo;re <span class="grad">really selling.</span></h2>
+    <p class="intro">A website or app isn&rsquo;t a brochure. It&rsquo;s how people decide whether to trust you. Before we write a line of code, we study three things: what you offer, what your current site or app actually communicates, and where your business is going. Then we build a site or app that closes the gap between them.</p>
+  </div>
+  <ol class="learn-steps">
+    <li class="reveal"><b class="n">1</b><div><h3>Understand the offer.</h3><p>We go beyond your services page. We learn what a customer actually gets, what it&rsquo;s worth to them, and why they choose you over the alternatives. If your product is an experience, a membership or a transformation, we find out how to show it, not just describe it.</p></div></li>
+    <li class="reveal"><b class="n">2</b><div><h3>Audit what you have.</h3><p>We look at your current site or app the way your customers and search engines do: on a phone, on a slow connection, through a screen reader. We note what&rsquo;s working and keep it. We find what&rsquo;s missing, outdated or hard to update, and we tell you plainly.</p></div></li>
+    <li class="reveal"><b class="n">3</b><div><h3>Build for where you&rsquo;re going.</h3><p>Your site or app should support your next stage, not just this one. That means content your team can update without a developer, a clear path from first visit to &ldquo;I&rsquo;m in,&rdquo; and room to grow into new offerings, locations or members.</p></div></li>
+  </ol>
+  <blockquote class="pull reveal">You&rsquo;ll see a working demo built around your brand before you commit to anything.</blockquote>
+  <p class="after reveal">Once you say go, we build in short cycles with a demo at the end of each one, launch to the web and the app stores, and stay on with a support plan or a full handover.</p>
+</section>
+<section class="services prose" id="services">
+  <div class="sec-head reveal">
+    <p class="eyebrow">What we build</p>
+    <h2 class="head">Six services, one build process.</h2>
+    <p class="intro">Use one service or combine them. Each block below explains what we deliver and who it suits best.</p>
+  </div>
+  <article class="svc reveal">
+    <div class="svc-body">
+      <span class="num">01</span>
+      <h3>Web Apps</h3>
+      <p>Web apps are where most business software lives: customer portals, internal dashboards, booking and ordering tools, and full SaaS products. We build them to be fast on day one and easy to extend on day five hundred.</p>
+      <p>Every project starts from your workflow and your offer, not a template. We model the data, build the interface your team or customers will use, and connect it to the systems you already run.</p>
+      <div class="cols"><div><h4>What you get</h4><ul><li>Custom portals and dashboards</li><li>Storefronts, booking and quote flows</li><li>SaaS platforms with billing and roles</li><li>APIs and third-party integrations</li></ul></div><div><h4>Who it is for</h4><p class="small">Businesses that run on spreadsheets and email threads, and founders who need a real product behind their idea.</p></div></div>
+    </div>
+    <div class="art art-browser"><i></i><i></i><i></i><b></b><b></b><b></b></div>
+  </article>
+  <article class="svc reveal flip">
+    <div class="svc-body">
+      <span class="num">02</span>
+      <h3>Mobile Apps</h3>
+      <p>A good mobile app earns a spot on the home screen. We design and build for iOS and Android, choosing native or cross-platform based on what your product needs rather than what is trendy.</p>
+      <p>You get a working build on your own phone early, so you can judge it by feel. We handle store submission, review feedback and release so launch day is calm.</p>
+      <div class="cols"><div><h4>What you get</h4><ul><li>iOS and Android apps</li><li>Push notifications, offline mode, in-app payments</li><li>App Store and Google Play launch</li></ul></div><div><h4>Who it is for</h4><p class="small">Teams bringing a service to customers&rsquo; pockets, and companies replacing a clunky mobile website.</p></div></div>
+    </div>
+    <div class="art art-phone"><div><u></u><u></u><u></u></div></div>
+  </article>
+  <article class="svc reveal">
+    <div class="svc-body">
+      <span class="num">03</span>
+      <h3>UI/UX Design</h3>
+      <p>Software succeeds when people understand it without a manual. Our designers learn your offer, talk to your users, map the journey, and test clickable prototypes before a developer writes a line of code.</p>
+      <p>The result is a design system your team can keep using: components, spacing and type rules that keep new screens consistent as the product grows.</p>
+      <div class="cols"><div><h4>What you get</h4><ul><li>User flows and wireframes</li><li>Interactive prototypes</li><li>Reusable design system</li></ul></div><div><h4>Who it is for</h4><p class="small">Anyone with an app that people abandon, or a new idea that needs validating before it is built.</p></div></div>
+    </div>
+    <div class="art art-photo"><img src="Resources/optimized/home-uiux.jpg" alt="" width="933" height="1400" loading="lazy" decoding="async"></div>
+  </article>
+  <article class="svc reveal flip">
+    <div class="svc-body">
+      <span class="num">04</span>
+      <h3>Backend &amp; Cloud on AWS</h3>
+      <p>Behind every smooth app is infrastructure that stays up. We design AWS architectures that match your traffic and budget, from serverless APIs to managed databases, authentication and automated deployments.</p>
+      <p>Security and monitoring are built in from the start, with alerts that reach a person, so problems are found by us before your users find them.</p>
+      <div class="cols"><div><h4>What you get</h4><ul><li>AWS architecture and setup</li><li>Serverless, databases and storage</li><li>CI/CD pipelines and monitoring</li><li>Data pipelines that feed your analytics</li></ul></div><div><h4>Who it is for</h4><p class="small">Products outgrowing their first hosting setup, and teams without in-house DevOps.</p></div></div>
+    </div>
+    <div class="art art-cloud"><span>API</span><span>DB</span><span>AUTH</span><span>CDN</span></div>
+  </article>
+  <article class="svc reveal">
+    <div class="svc-body">
+      <span class="num">05</span>
+      <h3>MVPs &amp; Prototypes</h3>
+      <p>An MVP answers one question: will people use this? We cut scope to the core loop, build it quickly and put it in front of real users so you learn before you spend a full budget.</p>
+      <p>We keep the code clean enough to build on, so a successful MVP becomes version one of the product instead of something you throw away.</p>
+      <div class="cols"><div><h4>What you get</h4><ul><li>Scoped first release</li><li>Clickable or coded prototype</li><li>Roadmap for what comes next</li></ul></div><div><h4>Who it is for</h4><p class="small">Founders, startups and internal teams with an idea they want proven before committing to a full build.</p></div></div>
+    </div>
+    <div class="art art-photo"><img src="Resources/optimized/home-mvp.jpg" alt="" width="1050" height="1400" loading="lazy" decoding="async"></div>
+  </article>
+  <article class="svc reveal flip">
+    <div class="svc-body">
+      <span class="num">06</span>
+      <h3>Maintenance &amp; Support</h3>
+      <p>Launch is the start. Operating systems update, libraries age and users ask for more. We keep your app current, secure and quick, and we fold in new features at a steady pace.</p>
+      <p>Plans are simple and monthly, with a named contact and clear response times, so you always know who to call.</p>
+      <div class="cols"><div><h4>What you get</h4><ul><li>Bug fixes and dependency updates</li><li>Performance and security reviews</li><li>Monthly support plans</li></ul></div><div><h4>Who it is for</h4><p class="small">Owners of apps built by us or anyone else who want a dependable team keeping the lights on.</p></div></div>
+    </div>
+    <div class="art art-pulse"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </article>
+</section>
 
-        <!-- How we work teaser -->
-        <section class="digital-feature">
-            <div class="digital-feature-bg">
-                <img src="Resources/Images/pexels-caleb-oquendo-4830896.jpg" alt="Software development in progress" loading="lazy">
-            </div>
-            <div class="digital-feature-overlay"></div>
-            <div class="digital-feature-content container">
-                <h2>Pragmatic Architecture, Clear Communication</h2>
-                <p>Every engagement starts with understanding your goals, your users, and your budget — then a pragmatic plan to get there. You see progress the whole way, with no black boxes and no surprises.</p>
-                <a href="services-creative.html" class="btn btn-primary">See how we work</a>
-            </div>
-        </section>
+<section class="break">
+  <img class="break-bg" src="Resources/optimized/home-break.jpg" alt="" width="1800" height="1200" loading="lazy" decoding="async">
+  <h2 class="big reveal"><span class="serif grad">Software</span> with a pulse.</h2>
+</section>
 
-        <!-- Who we are (company voice, no bio) -->
-        <section id="about" class="mission-band">
-            <div class="container">
-                <h2 class="section-title" style="text-align:center;">Who We Are</h2>
-                <p class="mission-text">Atlanta Creative Exchange is a cloud-native app development studio based in Atlanta. We're AWS-certified builders who have shipped production apps across EdTech, music, and productivity — real products serving real users. We work lean and senior: no account layers, no handoffs, just the people building your software talking directly to you.</p>
-            </div>
-        </section>
+<section class="founder prose" id="story">
+  <div class="split">
+    <div class="reveal">
+      <p class="eyebrow">Our story</p>
+      <h2 class="head">Built in Atlanta, for people who build.</h2>
+    </div>
+    <div class="copy reveal">
+      <p>Atlanta Creative Exchange builds digital platforms for creatives and innovators, the people driving cultural expression. Our roots are in Atlanta&rsquo;s music, art and technology scene; today that work happens in code.</p>
+      <p>Before I build anything, I learn your business: what you offer, what your current site says about you, and where you&rsquo;re headed. Then you see a working demo built around your brand before you commit to anything.</p>
+      <p>I build on AWS, and I build with one goal: helping your business grow. That means sites your team can update without calling a developer, analytics that respect your visitors&rsquo; privacy, and automation that handles the busywork of quotes, orders, invoices and scheduling.</p>
+      <p>If you have something you want to build, I&rsquo;d like to hear about it.</p>
+      <blockquote>&mdash; Danny Wilson, Founder</blockquote>
+    </div>
+  </div>
+</section>
+<section class="statement full alt">
+  <h2 class="big reveal-words">Good software feels simple. Making it simple is the hard part.</h2>
+</section>
 
-        <!-- Contact -->
-        <section id="contact" class="contact">
-            <div class="container">
-                <h2 class="section-title">Let's Build Something</h2>
-                <p class="section-subtitle">Got an app idea, a startup to launch, or a platform that needs rebuilding? Tell us about it and we'll put together a free demo and a plan within 24 hours.</p>
-                <div class="contact-cta-grid">
-                    <div class="contact-cta-card">
-                        <h3>Request a Free Demo</h3>
-                        <p>Walk us through what you want to build — platform, features, timeline, budget — and we'll come back with a free demo and a clear plan, no obligation, within one business day.</p>
-                        <div class="hero-cta">
-                            <button class="btn btn-primary" data-quote-trigger>Request a free demo</button>
-                            <a href="faq.html" class="btn btn-outline">See pricing</a>
-                        </div>
-                    </div>
-                    <div class="contact-info-card">
-                        <div class="contact-item">
-                            <h4>Drop a line</h4>
-                            <a href="mailto:info@atlantacreativeexchange.com">info@atlantacreativeexchange.com</a>
-                        </div>
-                        <div class="contact-item">
-                            <h4>Home base</h4>
-                            <p>Atlanta, Georgia &middot; available on-site</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </main>
+<section class="packages prose" id="packages">
+  <div class="sec-head reveal">
+    <p class="eyebrow">Packages</p>
+    <h2 class="head">A package for most budgets.</h2>
+    <p class="intro">We offer a few ways to work together, so you can start where it makes sense and grow from there. Whether you own the code depends on the package you choose, and we explain the options up front. Your business data is always yours.</p>
+  </div>
+  <div class="cards">
+    <div class="card reveal"><span class="tag">Option one</span><h3>Start small</h3><p>A focused first build for a tighter budget, so you can get something real in front of customers.</p></div>
+    <div class="card reveal"><span class="tag">Option two</span><h3>Build and grow</h3><p>A fuller build that expands as your business does, with room to add features over time.</p></div>
+    <div class="card reveal"><span class="tag">Option three</span><h3>Full platform</h3><p>A complete, custom product for businesses ready to make software a core part of how they run.</p></div>
+  </div>
+</section>
 
-    <footer class="footer">
-        <div class="container">
-            <div class="footer-content">
-                <img src="Resources/Invert-01.png" alt="Atlanta Creative Exchange" class="footer-logo">
-                <p>&copy; 2026 Atlanta Creative Exchange. All rights reserved.</p>
-            </div>
-        </div>
-    </footer>
-    <div class="site-credit"><span>Website by Atlanta Creative Exchange LC</span></div>
+<section class="faq prose" id="faq">
+  <div class="split">
+    <div class="reveal">
+      <p class="eyebrow">Questions we hear</p>
+      <h2 class="head">Straight answers before you ask.</h2>
+    </div>
+    <div class="copy reveal">
+      <details open><summary>How much does an app cost?</summary><p>It depends on scope. After the discovery session we give a written estimate with a range, and we show which features drive the cost so you can decide what belongs in version one.</p></details>
+      <details><summary>How long does it take?</summary><p>A focused MVP often takes a few weeks to a few months. Larger products are planned in phases so you have something usable early. We confirm a timeline once the scope is written.</p></details>
+      <details><summary>Do we own the code?</summary><p>It depends on the package. We walk through the options before you commit, so you know exactly what you&rsquo;re choosing. Your business data is always yours.</p></details>
+      <details><summary>Can you work on an app someone else built?</summary><p>Often, yes. We start with a short review of the code and infrastructure, then tell you honestly whether to improve it, rebuild parts of it or leave it alone.</p></details>
+      <details><summary>What happens after launch?</summary><p>You can choose a monthly support plan, hire us per request, or take over with our handover notes. Most clients keep a light plan for updates and monitoring.</p></details>
+    </div>
+  </div>
+</section>
 
-    <script>
-        // Mobile nav toggle
-        const navToggle = document.querySelector('.nav-toggle');
-        const navLinks = document.querySelector('.nav-links');
+<section class="cta full" id="contact">
+  <h2 class="mega"><span class="grad">Let&rsquo;s build</span><br>your app.</h2>
+  <p class="lead">Tell us what you&rsquo;re making, website or app, and how you want it to help you earn. We&rsquo;ll learn your business first, then show you a demo. We&rsquo;ll reply within one business day with next steps.</p>
+  <a href="#contact" class="btn big-btn" data-quote-trigger>Start a project <span aria-hidden="true">&rarr;</span></a>
+  <p class="contact-line">Prefer email? <a href="mailto:info@atlantacreativeexchange.com">info@atlantacreativeexchange.com</a></p>
+</section>
+</main>
+<footer class="footer">
+  <img src="Resources/optimized/logo-footer.png" alt="Atlanta Creative Exchange" width="96" height="96" loading="lazy">
+  <p>&copy; 2026 Atlanta Creative Exchange. All rights reserved.</p>
+</footer>
+<div class="site-credit"><span>Website by Atlanta Creative Exchange LC</span></div>
 
-        navToggle.addEventListener('click', () => {
-            const isOpen = navLinks.classList.toggle('active');
-            navToggle.classList.toggle('active');
-            navToggle.setAttribute('aria-expanded', isOpen);
-        });
-
-        document.querySelectorAll('.nav-links a').forEach(link => {
-            link.addEventListener('click', () => {
-                navLinks.classList.remove('active');
-                navToggle.classList.remove('active');
-                navToggle.setAttribute('aria-expanded', 'false');
-            });
-        });
-
-        // Smooth scroll for anchor links
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                e.preventDefault();
-                const target = document.querySelector(this.getAttribute('href'));
-                if (target) {
-                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            });
-        });
-
-        // Scroll-triggered animations
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add('visible');
-                }
-            });
-        }, { threshold: 0.1, rootMargin: '0px 0px -60px 0px' });
-
-        document.querySelectorAll('.service-card, .proof-card, .stat, .digital-feature-content').forEach(el => {
-            el.classList.add('fade-in');
-            observer.observe(el);
-        });
-
-        // Parallax on scroll (desktop only)
-        if (!('ontouchstart' in window)) {
-            window.addEventListener('scroll', () => {
-                document.querySelectorAll('.parallax').forEach(el => {
-                    const speed = el.dataset.speed || 0.3;
-                    const rect = el.getBoundingClientRect();
-                    if (rect.top < window.innerHeight && rect.bottom > 0) {
-                        const yPos = (rect.top * speed);
-                        el.querySelector('img').style.transform = `translateY(${yPos}px) scale(1.1)`;
-                    }
-                });
-            });
-        }
-
-    </script>
-
-    <!-- Quote Modal System -->
-    <script>
-        // Load quote modal HTML
-        fetch('quote-modal.html')
-            .then(r => r.text())
-            .then(html => {
-                document.body.insertAdjacentHTML('beforeend', html);
-                // Load modal JS after HTML is injected
-                const s = document.createElement('script');
-                s.src = 'quote-modal.js';
-                document.body.appendChild(s);
-            });
-    </script>
+<script src="home.js"></script>
+<script>
+// Quote modal: load markup, then controller (same pattern as the other pages)
+fetch('quote-modal.html')
+  .then(function (r) { return r.text(); })
+  .then(function (html) {
+    document.body.insertAdjacentHTML('beforeend', html);
+    var s = document.createElement('script');
+    s.src = 'quote-modal.js';
+    document.body.appendChild(s);
+  });
+</script>
 </body>
 </html>
