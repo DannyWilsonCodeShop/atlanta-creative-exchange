@@ -7,7 +7,9 @@
 //   POST /booking/admin/block      owner: {start|date, blocked}
 //   POST /booking/admin/extra      owner: {start, on}
 //   GET  /booking/admin/bookings   owner: upcoming bookings
+//   GET  /booking/admin/bookings?leadId=<id>  owner: all bookings (any date/status) linked to that lead
 //   POST /booking/admin/cancel     owner: {start, id}
+//   POST /booking/admin/link       owner: {bookingId, leadId} link/re-link a booking to a lead
 // Admin routes require a Cognito JWT (API Gateway JWT authorizer) in group owner or manager.
 import { randomUUID, createHash } from 'node:crypto';
 import { candidateSlots, openSlots, cellsFor, iso, CALL_MIN, DEFAULT_TEMPLATE, normalizeConfig, dateKey, etParts, TZ } from './slots.mjs';
@@ -15,6 +17,7 @@ import { createStore, loadSdk, SlotTakenError } from './store.mjs';
 import { createMeeting, cancelMeeting } from './meeting.mjs';
 import { createNotifier } from './notify.mjs';
 import { createScheduler } from './reminder.mjs';
+import { createLeadStore, linkBookingToLead, revertLeadStatus, leadName, CALL_STATUS } from './leads.mjs';
 
 const ORIGINS = ['https://atlantacreativeexchange.com', 'https://www.atlantacreativeexchange.com', 'https://admin.atlantacreativeexchange.com'];
 const RATE_LIMIT_PER_HOUR = 5;
@@ -38,7 +41,26 @@ function adminClaims(event) {
 }
 
 export function createHandler(deps) {
-  const { store, notifier, now = () => Date.now(), meeting = { create: createMeeting, cancel: cancelMeeting }, scheduler = null } = deps;
+  const { store, notifier, now = () => Date.now(), meeting = { create: createMeeting, cancel: cancelMeeting }, scheduler = null,
+    leads = null, leadStatus = CALL_STATUS, leadTimeoutMs = 1000 } = deps; // leadStatus null = link only, never touch lead status
+  // Lead linking must never fail or hold up the booking: bounded wait, errors logged.
+  async function withTimeout(p) {
+    let timer; p.catch(() => {});
+    try { return await Promise.race([p, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), leadTimeoutMs); })]); }
+    finally { clearTimeout(timer); }
+  }
+  async function linkNewBooking(booking) {
+    if (!leads) return;
+    try {
+      const f = await withTimeout((async () => {
+        const lead = await leads.findByEmail(booking.email);
+        return linkBookingToLead({ leads, booking, lead, statusValue: leadStatus, newId: randomUUID(), nowIso: new Date(now()).toISOString() });
+      })());
+      Object.assign(booking, f);
+      await store.updateBooking(booking.start, booking.id, f);
+    } catch (e) { console.error('lead link failed:', e.message); }
+  }
+  async function allBookings() { return store.listBookings('0'); }
 
   async function config() { return normalizeConfig((await store.getConfig()) || DEFAULT_TEMPLATE); }
 
@@ -70,6 +92,7 @@ export function createHandler(deps) {
       try { await store.updateBooking(booking.start, booking.id, { provider: 'google', meetLink: m.meetLink, eventId: m.eventId, calendarId: m.calendarId }); }
       catch (e) { console.error('updateBooking failed:', e.message); }
     }
+    await linkNewBooking(booking);
     if (scheduler) await scheduler.create(booking, t);
     await notifier.confirmed(booking);
     return json(200, { success: true, booking: { start: booking.start, end: booking.end, timezone: TZ, meetLink: booking.meetLink || null } }, origin);
@@ -128,7 +151,8 @@ export function createHandler(deps) {
           await store.setExtra(body.start, !!body.on); return json(200, { success: true }, origin);
         }
         if (sub === 'bookings' && method === 'GET') {
-          const items = await store.listBookings(iso(t - 60 * MIN));
+          const leadId = event.queryStringParameters?.leadId;
+          const items = leadId ? (await allBookings()).filter((b) => b.leadId === leadId) : await store.listBookings(iso(t - 60 * MIN));
           return json(200, { bookings: items.map(({ pk, sk, ...b }) => b) }, origin);
         }
         if (sub === 'cancel' && method === 'POST') {
@@ -140,7 +164,27 @@ export function createHandler(deps) {
           if (scheduler) await scheduler.remove(b);
           await meeting.cancel(b);
           await notifier.cancelled(b);
+          if (b.leadId) {
+            try { if (await withTimeout(revertLeadStatus({ leads, booking: b, statusValue: leadStatus }))) await store.updateBooking(b.start, b.id, { leadStatusSet: false }); }
+            catch (e) { console.error('lead revert failed:', e.message); }
+          }
           return json(200, { success: true }, origin);
+        }
+        if (sub === 'link' && method === 'POST') {
+          const bookingId = clean(body.bookingId, 100), leadId = clean(body.leadId, 100);
+          if (!bookingId || !leadId) return json(400, { error: 'invalid_input' }, origin);
+          if (!leads) return json(503, { error: 'leads_unavailable' }, origin);
+          const b = (await allBookings()).find((x) => x.id === bookingId);
+          if (!b) return json(404, { error: 'not_found' }, origin);
+          const lead = await leads.get(leadId);
+          if (!lead) return json(404, { error: 'lead_not_found' }, origin);
+          if (b.leadId === leadId) return json(200, { success: true, unchanged: true, leadId, leadName: b.leadName || null }, origin);
+          const active = b.status !== 'cancelled';
+          if (b.leadId) { try { await revertLeadStatus({ leads, booking: b, statusValue: leadStatus }); } catch (e) { console.error('lead revert failed:', e.message); } }
+          const f = active ? await linkBookingToLead({ leads, booking: b, lead, statusValue: leadStatus })
+            : { leadId, leadName: leadName(lead), leadPrevStatus: null, leadStatusSet: false, leadCreated: false };
+          await store.updateBooking(b.start, b.id, f);
+          return json(200, { success: true, leadId, leadName: f.leadName, leadStatusSet: f.leadStatusSet }, origin);
         }
       }
       return json(404, { error: 'not_found' }, origin);
@@ -161,7 +205,10 @@ export async function handler(event) {
     // @aws-sdk/client-scheduler is bundled in the nodejs20.x Lambda runtime; no packaging needed.
     const { SchedulerClient, CreateScheduleCommand, DeleteScheduleCommand } = await import('@aws-sdk/client-scheduler');
     const region = process.env.AWS_REGION || 'us-east-1';
+    // Lead linking needs QUOTE_TABLE; LEAD_CALL_STATUS=on also enables the call_scheduled status (needs the Quote enum deployed).
+    const leads = process.env.QUOTE_TABLE ? createLeadStore({ client, C, table: process.env.QUOTE_TABLE }) : null;
     real = createHandler({
+      leads, leadStatus: process.env.LEAD_CALL_STATUS === 'on' ? CALL_STATUS : null,
       store: createStore({ client, C, table: process.env.BOOKING_TABLE || 'ACE-Booking' }),
       scheduler: createScheduler({ client: new SchedulerClient({ region }), CreateScheduleCommand, DeleteScheduleCommand }),
       notifier: createNotifier({ ses: new SESClient({ region }), sms: new PinpointSMSVoiceV2Client({ region }), SendRawEmailCommand, SendTextMessageCommand }),

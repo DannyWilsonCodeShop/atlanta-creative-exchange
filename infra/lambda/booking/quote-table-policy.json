@@ -1,0 +1,11 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "BookingLeadLinkQuoteTable",
+      "Effect": "Allow",
+      "Action": ["dynamodb:Scan", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:463470937777:table/Quote-7zcql4kvqrbfrax5eqpq3t3hmu-NONE"
+    }
+  ]
+}

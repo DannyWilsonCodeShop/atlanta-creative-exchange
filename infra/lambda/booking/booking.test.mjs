@@ -8,6 +8,7 @@ import { createHandler } from './index.mjs';
 import { createNotifier, buildRaw, buildIcs } from './notify.mjs';
 import { createMeeting, googleToken, eventBody } from './meeting.mjs';
 import { createScheduler } from './reminder.mjs';
+import { createLeadStore, leadItemFromBooking } from './leads.mjs';
 
 // ---------- in-memory DynamoDB emulating the commands the store uses ----------
 class Cmd { constructor(i) { this.input = i; this.kind = new.target.name; } }
@@ -377,4 +378,120 @@ test('reminder email: escapes guest input, shows Eastern time, Meet link or phon
   assert.ok(phone.includes('will call you at 404-555-1212'));
   assert.ok(!sent.emails.some((i) => /text\/calendar/.test(Buffer.from(i.RawMessage.Data).toString())));
   assert.equal(sent.sms.length, 2);
+});
+// ---------------------------------- lead linking ----------------------------------
+function fakeQuotes(seed = [], pageSize = 2) {
+  const rows = new Map(seed.map((r) => [r.id, { ...r }])); const calls = { scans: 0 };
+  const Q = Object.fromEntries(['GetCommand', 'PutCommand', 'UpdateCommand', 'ScanCommand'].map((n) => [n, { [n]: class extends Cmd {} }[n]]));
+  const client = { rows, calls, async send(c) {
+    const i = c.input;
+    if (c.kind === 'ScanCommand') { calls.scans++; const all = [...rows.values()]; const from = i.ExclusiveStartKey ? Number(i.ExclusiveStartKey.n) : 0;
+      const page = all.slice(from, from + pageSize); return { Items: page.map((r) => ({ ...r })), LastEvaluatedKey: from + pageSize < all.length ? { n: from + pageSize } : undefined }; }
+    if (c.kind === 'GetCommand') return { Item: rows.get(i.Key.id) && { ...rows.get(i.Key.id) } };
+    if (c.kind === 'PutCommand') { if (rows.has(i.Item.id)) throw Object.assign(new Error('x'), { name: 'ConditionalCheckFailedException' }); rows.set(i.Item.id, { ...i.Item }); return {}; }
+    if (c.kind === 'UpdateCommand') { const r = rows.get(i.Key.id);
+      if (!r || r.status !== i.ExpressionAttributeValues[':from']) throw Object.assign(new Error('x'), { name: 'ConditionalCheckFailedException' });
+      r.status = i.ExpressionAttributeValues[':to']; r.updatedAt = i.ExpressionAttributeValues[':u']; return {}; }
+  } };
+  return { client, C: Q, rows, calls, store: createLeadStore({ client, C: Q, table: 'Q' }) };
+}
+const lead = (id, email, status, createdAt, first = 'Pat', last = 'P') => ({ id, email, status, createdAt, firstName: first, lastName: last });
+function lsetup(seed, opts = {}) {
+  const q = fakeQuotes(seed); const s = setup();
+  const h = createHandler({ store: s.store, notifier: { confirmed: async () => {}, cancelled: async () => {}, reminder: async () => {} }, now: () => Date.parse('2025-06-02T13:00:00Z'),
+    meeting: { create: async () => ({ provider: 'phone' }), cancel: async () => false }, leads: opts.noLeads ? null : (opts.leads || q.store), leadStatus: 'leadStatus' in opts ? opts.leadStatus : 'call_scheduled', leadTimeoutMs: opts.timeout || 1000 });
+  const call = async (method, path, body, extra = {}) => { const r = await h({ rawPath: path, queryStringParameters: extra.qs, requestContext: { http: { method, sourceIp: '1.1.1.1' }, ...(extra.rc || {}) }, body: body && JSON.stringify(body), headers: { origin: 'https://atlantacreativeexchange.com' } }); return { ...r, json: JSON.parse(r.body) }; };
+  return { ...s, q, call };
+}
+const book = async (s, who = {}) => { await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER }); return s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), ...who }); };
+const bookingsOf = (s, leadId) => s.call('GET', '/booking/admin/bookings', null, { rc: OWNER, qs: leadId ? { leadId } : undefined }).then((r) => r.json.bookings);
+test('lead match: case/whitespace-insensitive email, most recent lead wins, across scan pages; status moves to call_scheduled', async () => {
+  const seed = [lead('a', 'x@y.co', 'new', '2025-01-01'), lead('old', ' PAT@example.COM ', 'new', '2025-02-01'), lead('b', 'z@y.co', 'new', '2025-03-01'), lead('newer', 'pat@Example.com', 'reviewed', '2025-05-01'), lead('c', 'q@y.co', 'new', '2025-05-02')];
+  const s = lsetup(seed); assert.equal((await book(s)).statusCode, 200);
+  const [b] = await bookingsOf(s);
+  assert.equal(b.leadId, 'newer'); assert.equal(b.leadPrevStatus, 'reviewed'); assert.equal(b.leadStatusSet, true); assert.equal(b.leadCreated, false);
+  assert.equal(s.q.rows.get('newer').status, 'call_scheduled'); assert.equal(s.q.rows.get('old').status, 'new'); assert.equal(s.q.rows.size, 5);
+  assert.ok(s.q.calls.scans >= 3); // paginated
+});
+test('status never moves backward: quoted/accepted leads are linked but keep their status', async () => {
+  for (const st of ['quoted', 'accepted', 'declined', 'expired']) {
+    const s = lsetup([lead('L', 'pat@example.com', st, '2025-05-01')]); await book(s);
+    const [b] = await bookingsOf(s); assert.equal(b.leadId, 'L'); assert.equal(b.leadStatusSet, false); assert.equal(s.q.rows.get('L').status, st);
+  }
+});
+test('no match: lead created with the quote Lambda Amplify item shape, source booking', async () => {
+  const s = lsetup([lead('o', 'other@y.co', 'new', '2025-05-01')]); await book(s, { name: 'Pat Q Prospect' });
+  const [b] = await bookingsOf(s); assert.equal(s.q.rows.size, 2); assert.equal(b.leadCreated, true);
+  const item = s.q.rows.get(b.leadId);
+  assert.equal(item.__typename, 'Quote'); assert.equal(item.source, 'booking'); assert.equal(item.status, 'call_scheduled');
+  assert.deepEqual([item.firstName, item.lastName, item.email, item.phone, item.digitalNotes], ['Pat', 'Q Prospect', 'pat@example.com', '(404) 555-1212', 'A booking app']);
+  assert.match(item.createdAt, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/); assert.equal(item.createdAt, item.updatedAt);
+  // key set must match quoteHandler.mjs saveToAmplifyTable (digital branch)
+  const fs = await import('node:fs'); const src = fs.readFileSync(new URL('../quoteHandler.mjs', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('async function saveToAmplifyTable'));
+  const body = fn.slice(0, fn.indexOf('try {'));
+  const base = [...body.slice(0, body.indexOf("if (data.serviceType === 'digital')")).matchAll(/^\s{8}(\w+):/gm)].map((m) => m[1]);
+  const dig = body.slice(body.indexOf("'digital') {"), body.indexOf('} else {'));
+  const digital = [...dig.matchAll(/item\.(\w+) =/g)].map((m) => m[1]);
+  assert.deepEqual(Object.keys(item).sort(), [...base, ...digital].sort());
+});
+test('lead status disabled (leadStatus null): booking linked, status untouched, new lead created as new', async () => {
+  const s = lsetup([lead('L', 'pat@example.com', 'new', '2025-05-01')], { leadStatus: null }); await book(s);
+  assert.equal(s.q.rows.get('L').status, 'new'); assert.equal((await bookingsOf(s))[0].leadId, 'L');
+  const s2 = lsetup([], { leadStatus: null }); await book(s2); assert.equal([...s2.q.rows.values()][0].status, 'new');
+});
+test('cancel: reverts status only if still call_scheduled; otherwise leaves it; booking keeps leadId and is cancelled', async () => {
+  const s = lsetup([lead('L', 'pat@example.com', 'reviewed', '2025-05-01')]); await book(s);
+  let [b] = await bookingsOf(s);
+  await s.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER });
+  assert.equal(s.q.rows.get('L').status, 'reviewed');
+  [b] = await bookingsOf(s, 'L'); assert.equal(b.status, 'cancelled'); assert.equal(b.leadId, 'L');
+  const s2 = lsetup([lead('L', 'pat@example.com', 'new', '2025-05-01')]); await book(s2);
+  s2.q.rows.get('L').status = 'quoted'; // owner moved it on
+  [b] = await bookingsOf(s2); await s2.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER });
+  assert.equal(s2.q.rows.get('L').status, 'quoted');
+  const s3 = lsetup([lead('L', 'pat@example.com', 'quoted', '2025-05-01')]); await book(s3); [b] = await bookingsOf(s3);
+  await s3.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER }); assert.equal(s3.q.rows.get('L').status, 'quoted');
+});
+test('cancel of a booking that created its lead reverts the lead to new', async () => {
+  const s = lsetup([]); await book(s); const [b] = await bookingsOf(s); const id = b.leadId;
+  assert.equal(s.q.rows.get(id).status, 'call_scheduled');
+  await s.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER }); assert.equal(s.q.rows.get(id).status, 'new');
+});
+test('manual re-link: updates both sides, reverts old lead, applies status rules to new lead; GET ?leadId= follows', async () => {
+  const s = lsetup([lead('A', 'pat@example.com', 'new', '2025-05-01'), lead('B', 'b@y.co', 'reviewed', '2025-05-01', 'Bea', 'Lee'), lead('Q', 'q@y.co', 'quoted', '2025-05-01')]); await book(s);
+  const [b] = await bookingsOf(s); assert.equal(b.leadId, 'A');
+  let r = await s.call('POST', '/booking/admin/link', { bookingId: b.id, leadId: 'B' }, { rc: OWNER });
+  assert.equal(r.statusCode, 200); assert.equal(r.json.leadName, 'Bea Lee');
+  assert.equal(s.q.rows.get('A').status, 'new'); assert.equal(s.q.rows.get('B').status, 'call_scheduled');
+  assert.equal((await bookingsOf(s, 'A')).length, 0); const [nb] = await bookingsOf(s, 'B');
+  assert.deepEqual([nb.leadId, nb.leadName, nb.leadPrevStatus, nb.leadStatusSet], ['B', 'Bea Lee', 'reviewed', true]);
+  await s.call('POST', '/booking/admin/link', { bookingId: b.id, leadId: 'Q' }, { rc: OWNER });
+  assert.equal(s.q.rows.get('B').status, 'reviewed'); assert.equal(s.q.rows.get('Q').status, 'quoted');
+  const [qb] = await bookingsOf(s, 'Q'); assert.equal(qb.leadStatusSet, false);
+  r = await s.call('POST', '/booking/admin/link', { bookingId: b.id, leadId: 'Q' }, { rc: OWNER }); assert.equal(r.json.unchanged, true);
+  assert.equal((await s.call('POST', '/booking/admin/link', { bookingId: b.id, leadId: 'nope' }, { rc: OWNER })).statusCode, 404);
+  assert.equal((await s.call('POST', '/booking/admin/link', { bookingId: 'nope', leadId: 'A' }, { rc: OWNER })).statusCode, 404);
+  assert.equal((await s.call('POST', '/booking/admin/link', { leadId: 'A' }, { rc: OWNER })).statusCode, 400);
+});
+test('new admin routes: link needs JWT (401) and owner/manager (403); ?leadId list too', async () => {
+  const s = lsetup([lead('A', 'pat@example.com', 'new', '2025-05-01')]); await book(s); const [b] = await bookingsOf(s);
+  const CUST = { authorizer: { jwt: { claims: { 'cognito:groups': '[customer]' } } } };
+  assert.equal((await s.call('POST', '/booking/admin/link', { bookingId: b.id, leadId: 'A' })).statusCode, 401);
+  assert.equal((await s.call('POST', '/booking/admin/link', { bookingId: b.id, leadId: 'A' }, { rc: CUST })).statusCode, 403);
+  assert.equal((await s.call('GET', '/booking/admin/bookings', null, { qs: { leadId: 'A' } })).statusCode, 401);
+  assert.equal((await s.call('GET', '/booking/admin/bookings', null, { rc: CUST, qs: { leadId: 'A' } })).statusCode, 403);
+  assert.equal((await s.call('POST', '/booking/admin/link', { bookingId: b.id, leadId: 'A' }, { rc: { authorizer: { jwt: { claims: { 'cognito:groups': '[manager]' } } } } })).statusCode, 200);
+});
+test('lead failures and slowness never break the booking', async () => {
+  const boom = { findByEmail: async () => { throw new Error('ddb down'); }, create: async () => { throw new Error('x'); }, get: async () => null, setStatus: async () => false };
+  const s = lsetup([], { leads: boom }); const r = await book(s);
+  assert.equal(r.statusCode, 200); assert.equal((await bookingsOf(s))[0].leadId, undefined);
+  const slow = { ...boom, findByEmail: () => new Promise(() => {}) };
+  const s2 = lsetup([], { leads: slow, timeout: 30 }); const t0 = Date.now(); assert.equal((await book(s2)).statusCode, 200); assert.ok(Date.now() - t0 < 500);
+  const s3 = lsetup([], { noLeads: true }); assert.equal((await book(s3)).statusCode, 200);
+  assert.equal((await s3.call('POST', '/booking/admin/link', { bookingId: 'x', leadId: 'y' }, { rc: OWNER })).statusCode, 503);
+  const s4 = lsetup([lead('L', 'pat@example.com', 'new', '2025-05-01')]); await book(s4); const [b] = await bookingsOf(s4);
+  s4.q.client.send = async () => { throw new Error('down'); };
+  assert.equal((await s4.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER })).statusCode, 200);
 });
