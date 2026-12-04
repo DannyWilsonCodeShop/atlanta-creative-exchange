@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e0e">
+<title>Book a call | Atlanta Creative Exchange</title>
+<meta name="description" content="Pick a time for a 30-minute call with Atlanta Creative Exchange to talk about the app you want to build.">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/home.css">
+<link rel="stylesheet" href="/book.css">
+</head>
+<body class="book-page">
+<header class="book-head">
+  <a href="/" class="brand"><img src="/Resources/optimized/logo-header.png" alt="Atlanta Creative Exchange" width="137" height="112"></a>
+  <a href="/" class="book-back">&larr; Back to site</a>
+</header>
+<main class="book-main">
+  <p class="eyebrow">30-minute call</p>
+  <h1 class="book-title">Pick a time to <span class="grad">talk</span></h1>
+  <p class="book-lead">Tell us what you want to build and choose a time that works. All times are <strong>Eastern Time</strong> (Atlanta).</p>
+
+  <section id="stepPick" aria-labelledby="pickHead">
+    <h2 id="pickHead" class="book-h2">1. Choose a day and time</h2>
+    <div id="loading" class="book-note" role="status">Loading open times&hellip;</div>
+    <div id="loadError" class="book-note book-error" hidden>We could not load open times. Please refresh, or email <a href="mailto:info@atlantacreativeexchange.com">info@atlantacreativeexchange.com</a>.</div>
+    <div id="empty" class="book-note" hidden>No open times right now. Email <a href="mailto:info@atlantacreativeexchange.com">info@atlantacreativeexchange.com</a> and we will find a time.</div>
+    <div id="days" class="book-days" role="tablist" aria-label="Days" hidden></div>
+    <div id="slots" class="book-slots" role="group" aria-label="Open times"></div>
+  </section>
+
+  <section id="stepForm" aria-labelledby="formHead" hidden>
+    <h2 id="formHead" class="book-h2">2. Your details</h2>
+    <p class="book-picked">Selected: <strong id="pickedLabel"></strong> <button type="button" id="changeSlot" class="book-link">Change</button></p>
+    <form id="bookForm" novalidate>
+      <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="honeypot" tabindex="-1" autocomplete="off"></label></div>
+      <label class="fld">Name<input name="name" type="text" autocomplete="name" required maxlength="100"></label>
+      <label class="fld">Email<input name="email" type="email" autocomplete="email" inputmode="email" required maxlength="200"></label>
+      <label class="fld">Phone<input name="phone" type="tel" autocomplete="tel" inputmode="tel" required maxlength="30"></label>
+      <label class="fld">What do you want to build?<textarea name="note" rows="4" maxlength="500" placeholder="A sentence or two is plenty"></textarea></label>
+      <p id="formError" class="book-note book-error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-full" id="confirmBtn">Confirm booking <span aria-hidden="true">&rarr;</span></button>
+    </form>
+  </section>
+
+  <section id="stepDone" aria-live="polite" hidden>
+    <h2 class="book-h2">You're booked</h2>
+    <p class="book-picked"><strong id="doneLabel"></strong></p>
+    <p id="doneWhere" class="book-lead"></p>
+    <p class="book-note">A confirmation email is on its way. To cancel or reschedule, reply to it or write <a href="mailto:info@atlantacreativeexchange.com">info@atlantacreativeexchange.com</a>.</p>
+    <a href="/" class="btn">Back to the site</a>
+  </section>
+</main>
+<script src="/book.js"></script>
+</body>
+</html>

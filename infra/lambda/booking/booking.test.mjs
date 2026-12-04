@@ -1,0 +1,242 @@
+// Run: node --test infra/lambda/booking/   (no AWS, no network, no node_modules)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import { candidateSlots, openSlots, zonedToUtc, etParts, cellsFor, iso, normalizeConfig } from './slots.mjs';
+import { createStore } from './store.mjs';
+import { createHandler } from './index.mjs';
+import { createNotifier, buildRaw, buildIcs } from './notify.mjs';
+import { createMeeting, googleToken, eventBody } from './meeting.mjs';
+
+// ---------- in-memory DynamoDB emulating the commands the store uses ----------
+class Cmd { constructor(i) { this.input = i; this.kind = new.target.name; } }
+const C = Object.fromEntries(['GetCommand', 'PutCommand', 'DeleteCommand', 'UpdateCommand', 'QueryCommand', 'TransactWriteCommand']
+  .map((n) => [n, { [n]: class extends Cmd {} }[n]]));
+function fakeDb() {
+  const rows = new Map(); const k = (pk, sk) => `${pk}\u0000${sk}`;
+  const err = () => Object.assign(new Error('cancelled'), { name: 'TransactionCanceledException' });
+  const put = (i, cond) => { if (cond?.includes('attribute_not_exists') && rows.has(k(i.pk, i.sk))) throw err(); rows.set(k(i.pk, i.sk), { ...i }); };
+  const upd = (inp) => {
+    const key = k(inp.Key.pk, inp.Key.sk); const row = rows.get(key) || { ...inp.Key };
+    const v = inp.ExpressionAttributeValues, n = inp.ExpressionAttributeNames || {};
+    if (inp.ConditionExpression?.includes('#s = :ok') && row.status !== v[':ok']) throw err();
+    if (inp.UpdateExpression.startsWith('ADD hits')) { row.hits = (row.hits || 0) + 1; row.ttl = v[':ttl']; }
+    else if (inp.UpdateExpression.includes('#s = :c')) { row.status = v[':c']; row.cancelledAt = v[':t']; }
+    else for (const m of inp.UpdateExpression.slice(4).split(', ')) { const [a, b] = m.split(' = '); row[n[a]] = v[b]; }
+    rows.set(key, row); return row;
+  };
+  return { rows, async send(c) {
+    const i = c.input;
+    switch (c.kind) {
+      case 'GetCommand': return { Item: rows.get(k(i.Key.pk, i.Key.sk)) };
+      case 'PutCommand': put(i.Item); return {};
+      case 'DeleteCommand': rows.delete(k(i.Key.pk, i.Key.sk)); return {};
+      case 'UpdateCommand': return { Attributes: { hits: upd(i).hits } };
+      case 'QueryCommand': {
+        const v = i.ExpressionAttributeValues; let items = [...rows.values()].filter((r) => r.pk === v[':pk']);
+        if (v[':f']) items = items.filter((r) => r.sk >= v[':f']);
+        if (v[':a']) items = items.filter((r) => r.sk >= v[':a'] && r.sk <= v[':b']);
+        return { Items: items.sort((a, b) => a.sk.localeCompare(b.sk)) };
+      }
+      case 'TransactWriteCommand': {
+        const snap = new Map(rows);
+        try { for (const t of i.TransactItems) { if (t.Put) put(t.Put.Item, t.Put.ConditionExpression); else if (t.Delete) rows.delete(k(t.Delete.Key.pk, t.Delete.Key.sk)); else upd(t.Update); } }
+        catch (e) { rows.clear(); snap.forEach((val, key) => rows.set(key, val)); throw e; }
+        return {};
+      }
+    }
+  } };
+}
+
+// ---------------------------------- slot generation ----------------------------------
+const WED = { weekly: { 3: [{ start: '10:00', end: '12:00' }] } };
+test('slots are 30 min with a 5 min buffer (35 min step) and end inside the window', () => {
+  // Wed 2025-06-04 10:00 EDT; now = Mon 9am EDT
+  const now = Date.parse('2025-06-02T13:00:00Z');
+  const s = openSlots({ template: WED, now, days: 7 });
+  const starts = s.map((x) => etParts(Date.parse(x.start))).map((p) => `${p.h}:${String(p.min).padStart(2, '0')}`);
+  assert.deepEqual(starts, ['10:00', '10:35', '11:10']); // 11:45 would end 12:15 > window
+  assert.equal(Date.parse(s[0].end) - Date.parse(s[0].start), 30 * 60000);
+  assert.equal(Date.parse(s[1].start) - Date.parse(s[0].end), 5 * 60000);
+  assert.equal(s[0].start, '2025-06-04T14:00:00Z'); // EDT = UTC-4
+});
+test('Eastern time is correct either side of DST (spring forward 2025-03-09, fall back 2025-11-02)', () => {
+  const hours = (now, template, days) => openSlots({ template, now, days }).map((x) => x.start);
+  const SUN_MON = { weekly: { 0: [{ start: '10:00', end: '10:30' }], 1: [{ start: '10:00', end: '10:30' }] } };
+  assert.deepEqual(hours(Date.parse('2025-03-08T12:00:00Z'), SUN_MON, 3), ['2025-03-09T14:00:00Z', '2025-03-10T14:00:00Z']); // Sun 10:00 EDT; Sat is not in template
+  const sat = Date.parse('2025-03-07T12:00:00Z'); // Fri: before the change, Sat/Sun/Mon
+  const all = openSlots({ template: { weekly: { 6: [{ start: '10:00', end: '10:30' }], 0: [{ start: '10:00', end: '10:30' }] } }, now: sat, days: 4 }).map((x) => x.start);
+  assert.deepEqual(all, ['2025-03-08T15:00:00Z', '2025-03-09T14:00:00Z']); // EST -5 then EDT -4
+  const fall = openSlots({ template: { weekly: { 6: [{ start: '10:00', end: '10:30' }], 0: [{ start: '10:00', end: '10:30' }] } }, now: Date.parse('2025-11-01T00:00:00Z'), days: 3 }).map((x) => x.start);
+  assert.deepEqual(fall, ['2025-11-01T14:00:00Z', '2025-11-02T15:00:00Z']); // EDT -4 then EST -5
+});
+test('a wall time inside the spring-forward gap is skipped', () => {
+  assert.equal(zonedToUtc(2025, 3, 9, 2, 30), null);
+  assert.equal(zonedToUtc(2025, 3, 9, 3, 0), Date.parse('2025-03-09T07:00:00Z'));
+});
+test('past slots and slots inside the minimum notice are excluded', () => {
+  const now = Date.parse('2025-06-04T14:30:00Z'); // 10:30 EDT Wed
+  assert.deepEqual(openSlots({ template: WED, now, days: 1, minNoticeMin: 0 }).map((s) => s.start), ['2025-06-04T14:35:00Z', '2025-06-04T15:10:00Z']);
+  assert.deepEqual(openSlots({ template: WED, now, days: 1, minNoticeMin: 120 }), []);
+});
+test('blocked slots, blocked days and booked cells change status; extras add slots', () => {
+  const now = Date.parse('2025-06-02T13:00:00Z');
+  const base = { template: WED, now, days: 7, minNoticeMin: 0 };
+  assert.equal(candidateSlots({ ...base, blockedSlots: new Set(['2025-06-04T14:00:00Z']) })[0].status, 'blocked');
+  assert.ok(candidateSlots({ ...base, blockedDays: new Set(['2025-06-04']) }).every((s) => s.status === 'blocked'));
+  assert.equal(candidateSlots({ ...base, lockedCells: new Set(cellsFor(Date.parse('2025-06-04T14:35:00Z'))) })[1].status, 'booked');
+  const ex = openSlots({ ...base, extras: ['2025-06-05T20:00:00Z', '2025-07-30T20:00:00Z'] }).map((s) => s.start);
+  assert.ok(ex.includes('2025-06-05T20:00:00Z') && !ex.includes('2025-07-30T20:00:00Z'));
+});
+test('normalizeConfig rejects bad windows and clamps openDays', () => {
+  assert.throws(() => normalizeConfig({ weekly: { 1: [{ start: '12:00', end: '09:00' }] } }));
+  assert.equal(normalizeConfig({ weekly: {}, openDays: 99 }).openDays, 7);
+  assert.equal(normalizeConfig({ weekly: {}, openDays: 14 }).openDays, 14);
+});
+
+// ---------------------------------- store: double booking ----------------------------------
+const mk = (start, id) => ({ id, start, end: iso(Date.parse(start) + 1800000), name: 'A', email: 'a@b.co', phone: '4045551212', note: '' });
+test('store.reserve: a second booking of the same slot or an overlapping one is rejected, a 35-minute-later one is allowed', async () => {
+  const db = fakeDb(); const store = createStore({ client: db, C, table: 'T' });
+  const t0 = Date.parse('2025-06-04T14:00:00Z');
+  await store.reserve(mk(iso(t0), '1'), cellsFor(t0));
+  await assert.rejects(store.reserve(mk(iso(t0), '2'), cellsFor(t0)), { name: 'SlotTakenError' });
+  const t30 = t0 + 30 * 60000; // starts inside the previous call's buffer
+  await assert.rejects(store.reserve(mk(iso(t30), '3'), cellsFor(t30)), { name: 'SlotTakenError' });
+  const t35 = t0 + 35 * 60000;
+  await store.reserve(mk(iso(t35), '4'), cellsFor(t35));
+  assert.equal([...db.rows.values()].filter((r) => r.pk === 'BOOKING').length, 2); // failed attempts left nothing behind
+});
+test('store.reserve: parallel attempts produce exactly one winner', async () => {
+  const db = fakeDb(); const store = createStore({ client: db, C, table: 'T' });
+  const t0 = Date.parse('2025-06-04T14:00:00Z');
+  const r = await Promise.allSettled([1, 2, 3, 4, 5].map((i) => store.reserve(mk(iso(t0), String(i)), cellsFor(t0))));
+  assert.equal(r.filter((x) => x.status === 'fulfilled').length, 1);
+});
+
+// ---------------------------------- handler ----------------------------------
+function setup({ now = Date.parse('2025-06-02T13:00:00Z'), meeting } = {}) {
+  const db = fakeDb(); const store = createStore({ client: db, C, table: 'T' });
+  const sent = { emails: [], sms: [] };
+  class Raw { constructor(i) { this.i = i; } } class Txt { constructor(i) { this.i = i; } }
+  const notifier = createNotifier({ ses: { send: async (c) => { sent.emails.push(c.i); } }, sms: { send: async (c) => { sent.sms.push(c.i); } }, SendRawEmailCommand: Raw, SendTextMessageCommand: Txt });
+  const h = createHandler({ store, notifier, now: () => now, meeting: meeting || { create: async () => ({ provider: 'phone' }), cancel: async () => false } });
+  const call = async (method, path, body, extra = {}) => { const r = await h({ rawPath: path, requestContext: { http: { method, sourceIp: extra.ip || '1.1.1.1' }, ...(extra.rc || {}) }, body: body && JSON.stringify(body), headers: { origin: 'https://atlantacreativeexchange.com' } }); return { ...r, json: JSON.parse(r.body) }; };
+  return { db, store, sent, call };
+}
+const WED_CFG = { config: { weekly: { 3: [{ start: '10:00', end: '12:00' }] }, openDays: 7, minNoticeMin: 0 } };
+const OWNER = { authorizer: { jwt: { claims: { 'cognito:groups': '[owner]' } } } };
+const good = (start) => ({ start, name: 'Pat Prospect', email: 'Pat@Example.com', phone: '(404) 555-1212', note: 'A booking app' });
+
+test('public slots list only start/end; booked slot disappears immediately', async () => {
+  const s = setup();
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  let r = await s.call('GET', '/booking/slots');
+  assert.deepEqual(r.json.slots.map((x) => x.start), ['2025-06-04T14:00:00Z', '2025-06-04T14:35:00Z', '2025-06-04T15:10:00Z']);
+  assert.deepEqual(Object.keys(r.json.slots[0]).sort(), ['end', 'start']);
+  assert.equal(r.json.timezone, 'America/New_York');
+  r = await s.call('POST', '/booking/reserve', good('2025-06-04T14:35:00Z'));
+  assert.equal(r.statusCode, 200);
+  r = await s.call('GET', '/booking/slots');
+  assert.deepEqual(r.json.slots.map((x) => x.start), ['2025-06-04T14:00:00Z', '2025-06-04T15:10:00Z']);
+  assert.ok(!JSON.stringify(r.json).includes('Pat'));
+});
+test('reserve: second booking of the same slot gets 409; confirmation email, owner email and SMS are sent', async () => {
+  const s = setup();
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  assert.equal((await s.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'))).statusCode, 200);
+  assert.equal((await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), email: 'x@y.co' })).statusCode, 409);
+  assert.equal(s.sent.emails.length, 2); // prospect + owner, once
+  assert.deepEqual(s.sent.emails.map((e) => e.Destinations[0]).sort(), ['pat@example.com', 'wilson.danny@me.com']);
+  assert.equal(s.sent.sms.length, 1);
+  assert.equal(s.sent.sms[0].DestinationPhoneNumber, '+14048037330');
+  assert.match(Buffer.from(s.sent.emails[0].RawMessage.Data).toString(), /text\/calendar/);
+});
+test('reserve: validation, honeypot, non-offered slot, rate limit', async () => {
+  const s = setup();
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  assert.equal((await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), email: 'nope' })).statusCode, 400);
+  assert.equal((await s.call('POST', '/booking/reserve', good('2025-06-04T14:07:00Z'))).statusCode, 409); // not an offered slot
+  const bot = await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), honeypot: 'x' });
+  assert.equal(bot.statusCode, 200); assert.equal(s.sent.emails.length, 0);
+  assert.equal((await s.call('GET', '/booking/slots')).json.slots.length, 3); // bot did not take the slot
+  const codes = []; for (let i = 0; i < 7; i++) codes.push((await s.call('POST', '/booking/reserve', good('2025-06-04T14:07:00Z'), { ip: '9.9.9.9' })).statusCode);
+  assert.deepEqual(codes.slice(-2), [429, 429]);
+});
+test('admin routes: 401 without JWT claims, 403 for non-owner groups', async () => {
+  const s = setup();
+  assert.equal((await s.call('GET', '/booking/admin/config')).statusCode, 401);
+  assert.equal((await s.call('GET', '/booking/admin/config', null, { rc: { authorizer: { jwt: { claims: { 'cognito:groups': '[customer]' } } } } })).statusCode, 403);
+  assert.equal((await s.call('GET', '/booking/admin/config', null, { rc: OWNER })).statusCode, 200);
+});
+test('admin: block slot and day hide slots; extra adds one; cancel frees the slot and emails the prospect', async () => {
+  const s = setup();
+  const a = (m, p, b) => s.call(m, p, b, { rc: OWNER });
+  await a('PUT', '/booking/admin/config', WED_CFG);
+  await a('POST', '/booking/admin/block', { start: '2025-06-04T14:00:00Z', blocked: true });
+  assert.equal((await s.call('GET', '/booking/slots')).json.slots.length, 2);
+  await a('POST', '/booking/admin/block', { date: '2025-06-04', blocked: true });
+  assert.equal((await s.call('GET', '/booking/slots')).json.slots.length, 0);
+  await a('POST', '/booking/admin/block', { date: '2025-06-04', blocked: false });
+  await a('POST', '/booking/admin/block', { start: '2025-06-04T14:00:00Z', blocked: false });
+  await a('POST', '/booking/admin/extra', { start: '2025-06-05T20:00:00Z', on: true });
+  assert.ok((await s.call('GET', '/booking/slots')).json.slots.some((x) => x.start === '2025-06-05T20:00:00Z'));
+  await s.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'));
+  const list = (await a('GET', '/booking/admin/bookings')).json.bookings;
+  assert.equal(list.length, 1); assert.equal(list[0].name, 'Pat Prospect');
+  const before = s.sent.emails.length;
+  assert.equal((await a('POST', '/booking/admin/cancel', { start: list[0].start, id: list[0].id })).statusCode, 200);
+  assert.equal((await a('POST', '/booking/admin/cancel', { start: list[0].start, id: list[0].id })).statusCode, 409);
+  assert.equal(s.sent.emails.length, before + 1);
+  assert.match(Buffer.from(s.sent.emails.at(-1).RawMessage.Data).toString(), /method=CANCEL/);
+  assert.ok((await s.call('GET', '/booking/slots')).json.slots.some((x) => x.start === '2025-06-04T14:00:00Z')); // freed
+});
+test('Google meeting: link stored on the booking and put in the email; failure falls back to phone', async () => {
+  const meeting = { create: async () => ({ provider: 'google', meetLink: 'https://meet.google.com/abc-defg-hij', eventId: 'ev1', calendarId: 'primary' }), cancel: async () => true };
+  const s = setup({ meeting });
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  const r = await s.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'));
+  assert.equal(r.json.booking.meetLink, 'https://meet.google.com/abc-defg-hij');
+  const b = (await s.call('GET', '/booking/admin/bookings', null, { rc: OWNER })).json.bookings[0];
+  assert.equal(b.eventId, 'ev1');
+  for (const e of s.sent.emails.slice(0, 2)) assert.ok(!/text\/calendar/.test(Buffer.from(e.RawMessage.Data).toString())); // Google sends the invite; no duplicate .ics
+});
+
+// ---------------------------------- meeting seam ----------------------------------
+test('createMeeting: no secret configured -> phone fallback, no network', async () => {
+  delete process.env.GOOGLE_SECRET_ID;
+  const m = await createMeeting(mk('2025-06-04T14:00:00Z', '1'), { fetch: () => { throw new Error('no network'); } });
+  assert.equal(m.provider, 'phone');
+});
+test('createMeeting: service-account flow builds a signed JWT, requests Meet via conferenceData, returns the link', async () => {
+  process.env.GOOGLE_SECRET_ID = 'ace/google-calendar';
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+  const calls = [];
+  const fetchFn = async (url, o) => { calls.push({ url, o });
+    if (url.includes('oauth2')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok' }) };
+    return { ok: true, status: 200, json: async () => ({ id: 'ev9', hangoutLink: 'https://meet.google.com/xyz' }) }; };
+  const m = await createMeeting(mk('2025-06-04T14:00:00Z', '1'), { fetch: fetchFn, getSecret: async () => ({ client_email: 'svc@p.iam.gserviceaccount.com', private_key: privateKey, impersonate: 'info@atlantacreativeexchange.com' }) });
+  assert.deepEqual([m.provider, m.meetLink, m.eventId], ['google', 'https://meet.google.com/xyz', 'ev9']);
+  const claim = JSON.parse(Buffer.from(new URLSearchParams(calls[0].o.body).get('assertion').split('.')[1], 'base64url'));
+  assert.equal(claim.sub, 'info@atlantacreativeexchange.com');
+  assert.equal(calls[1].o.headers.Authorization, 'Bearer tok');
+  assert.match(calls[1].url, /conferenceDataVersion=1&sendUpdates=all/);
+  assert.equal(JSON.parse(calls[1].o.body).attendees[0].email, 'a@b.co');
+  assert.equal(JSON.parse(calls[1].o.body).conferenceData.createRequest.conferenceSolutionKey.type, 'hangoutsMeet');
+  // Google failure -> fallback, and the error text carries no secret
+  const bad = await createMeeting(mk('2025-06-04T14:00:00Z', '1'), { fetch: async () => ({ ok: false, status: 403, json: async () => ({ error: 'unauthorized_client' }) }), getSecret: async () => ({ client_email: 'x', private_key: privateKey }) });
+  assert.equal(bad.provider, 'phone');
+  delete process.env.GOOGLE_SECRET_ID;
+});
+test('emails carry the ACE logo as an absolute https PNG', async () => {
+  const s = setup();
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  await s.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'));
+  for (const e of s.sent.emails) assert.ok(Buffer.from(/Content-Transfer-Encoding: base64\r\n\r\n([^-]+)/.exec(Buffer.from(e.RawMessage.Data).toString())[1].replace(/\s/g, ''), 'base64').toString().includes('https://atlantacreativeexchange.com/Resources/optimized/logo-email.png'));
+});
+test('ics and raw email are well formed', () => {
+  const ics = buildIcs({ ...mk('2025-06-04T14:00:00Z', 'abc'), meetLink: null });
+  assert.match(ics, /DTSTART:20250604T140000Z/); assert.match(ics, /DTEND:20250604T143000Z/); assert.match(ics, /METHOD:REQUEST/);
+  const raw = buildRaw({ to: 'a@b.co', subject: 'Hi', html: '<p>x</p>', ics });
+  assert.match(raw, /^From: Atlanta Creative Exchange <info@atlantacreativeexchange.com>/);
+});

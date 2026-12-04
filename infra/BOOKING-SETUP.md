@@ -1,0 +1,30 @@
+# ACE call booking: setup
+
+Code: `infra/lambda/booking/` (Lambda ACE-BookingHandler), `book.html/.css/.js` (public page), admin page `ace-platform/src/pages/Availability.tsx`.
+Deploy: review then run `infra/deploy-booking.sh` (creates table ACE-Booking, role, Lambda, `/booking/*` routes, JWT authorizer). Tests: `node --test infra/lambda/booking/booking.test.mjs`.
+
+Before booking links go out: if the API Gateway CORS config is set on the API itself, make sure it allows the origins `https://atlantacreativeexchange.com` and `https://admin.atlantacreativeexchange.com`, methods GET/POST/PUT/OPTIONS and headers Content-Type, Authorization. SES must be able to send from info@atlantacreativeexchange.com (verified domain) and the account must be out of the SES sandbox for prospect emails.
+
+## Google Meet and calendar setup (one time, about 20 minutes)
+
+You need a Google Workspace super admin login for atlantacreativeexchange.com.
+
+1. Go to console.cloud.google.com, signed in as the Workspace admin. Click the project picker, then New Project. Name it "ACE Booking" and create it.
+2. In that project open APIs & Services, Library. Search "Google Calendar API" and click Enable.
+3. Open IAM & Admin, Service Accounts, Create service account. Name it `ace-booking`. Skip the optional role and user-access steps and finish.
+4. Open the new service account. On the Details tab, copy the numeric **Unique ID** (the "client ID"). Under Keys, click Add key, Create new key, JSON. A JSON file downloads. Treat it like a password.
+5. Go to admin.google.com, Security, Access and data control, API controls, Manage Domain Wide Delegation, Add new. Paste the Client ID from step 4 and, as the OAuth scope, exactly: `https://www.googleapis.com/auth/calendar.events`. Authorize.
+6. In AWS (us-east-1) open Secrets Manager, Store a new secret, type "Other type of secret", Plaintext. Paste the downloaded JSON, then add two fields at the end of the object: `"impersonate": "info@atlantacreativeexchange.com"` and `"calendarId": "primary"`. Name the secret exactly `ace/google-calendar`.
+7. Delete the downloaded JSON file from your computer.
+8. IAM permission: the Lambda role `ACE-BookingHandlerRole` needs `secretsmanager:GetSecretValue` on `arn:aws:secretsmanager:us-east-1:463470937777:secret:ace/google-calendar-*`. The deploy script adds it. The Lambda reads the secret name from env var `GOOGLE_SECRET_ID`.
+
+Domain-wide delegation can take up to a few minutes (rarely longer) to take effect. Until the secret exists, or if Google rejects a call, bookings still succeed: the call becomes a phone call and the SES email carries an .ics attachment. The admin Bookings list shows "Phone call" for those.
+If your Workspace org blocks service account key creation (org policy "Disable service account key creation"), tell me and we switch to an OAuth refresh token, which the code also supports (`client_id`, `client_secret`, `refresh_token` in the same secret).
+
+## Behavior notes
+
+- Slots are every 35 minutes inside each weekly window (30-minute call + 5-minute buffer); a call must end by the window end. Minimum notice defaults to 2 hours (editable in admin).
+- Each booking locks 35 minutes in 5-minute cells with one DynamoDB transaction, so overlapping or duplicate bookings fail atomically.
+- Google event: title "Atlanta Creative Exchange: App Planning Call", prospect added as attendee, `sendUpdates=all`. Cancel deletes the event with `sendUpdates=all`.
+- Rate limit: 5 booking attempts per IP per hour. Honeypot field `honeypot` silently drops bots.
+- Booking page link: `https://atlantacreativeexchange.com/book.html`.
