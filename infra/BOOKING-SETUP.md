@@ -31,3 +31,19 @@ If your Workspace org blocks service account key creation (org policy "Disable s
 
 ## 1-hour reminders
 Booking creates a one-time EventBridge Scheduler schedule (group `ace-booking-reminders`, name `ace-rem-<bookingId>`) that invokes the Lambda 1 hour before the call with `{action:"reminder",bookingId,start}`. It emails the prospect and texts the owner. Env vars: `REMINDER_SCHEDULER_ROLE_ARN` (role `ACE-BookingReminderSchedulerRole`, needs `lambda:InvokeFunction` on the handler), `REMINDER_SCHEDULE_GROUP` (default `ace-booking-reminders`), `REMINDER_TARGET_ARN` (default the ACE-BookingHandler ARN). The Lambda role needs `scheduler:CreateSchedule`, `scheduler:DeleteSchedule` and `iam:PassRole` on the scheduler role. `@aws-sdk/client-scheduler` is bundled in the nodejs20.x runtime.
+
+### Reminder setup commands (run once, us-east-1, account 463470937777)
+```bash
+aws scheduler create-schedule-group --name ace-booking-reminders --region us-east-1
+aws iam create-role --role-name ACE-BookingReminderSchedulerRole --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"scheduler.amazonaws.com"},"Action":"sts:AssumeRole","Condition":{"StringEquals":{"aws:SourceAccount":"463470937777"}}}]}'
+aws iam put-role-policy --role-name ACE-BookingReminderSchedulerRole --policy-name invoke-booking-handler --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"lambda:InvokeFunction","Resource":"arn:aws:lambda:us-east-1:463470937777:function:ACE-BookingHandler"}]}'
+aws iam put-role-policy --role-name ACE-BookingHandlerRole --policy-name booking-reminder-scheduler --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["scheduler:CreateSchedule","scheduler:DeleteSchedule"],"Resource":"arn:aws:scheduler:us-east-1:463470937777:schedule/ace-booking-reminders/*"},{"Effect":"Allow","Action":"iam:PassRole","Resource":"arn:aws:iam::463470937777:role/ACE-BookingReminderSchedulerRole","Condition":{"StringEquals":{"iam:PassedToService":"scheduler.amazonaws.com"}}}]}'
+# the zip must include reminder.mjs
+cd infra/lambda/booking && zip -j /tmp/booking.zip index.mjs slots.mjs store.mjs meeting.mjs notify.mjs reminder.mjs
+aws lambda update-function-code --function-name ACE-BookingHandler --region us-east-1 --zip-file fileb:///tmp/booking.zip
+# read current env (get-function-configuration), merge these three, then update-function-configuration --environment file://env.json:
+#   REMINDER_SCHEDULER_ROLE_ARN=arn:aws:iam::463470937777:role/ACE-BookingReminderSchedulerRole
+#   REMINDER_SCHEDULE_GROUP=ace-booking-reminders
+#   REMINDER_TARGET_ARN=arn:aws:lambda:us-east-1:463470937777:function:ACE-BookingHandler
+```
+Do not re-run `deploy-booking.sh` for code updates (it adds a duplicate API integration).
