@@ -1,7 +1,8 @@
 // ACE-BookingHandler: call booking API (public slots + reserve, owner admin routes).
 // Routes (HTTP API zuq0ae5dqf):
 //   GET  /booking/slots            public: open slots, start/end only
-//   POST /booking/reserve          public: book a slot
+//   POST /booking/reserve          public: book a slot; needs {token} from a personal booking link
+//   POST /booking/link             public: {token} -> prefill (first/last name, email, phone) + booked call, if any
 //   GET|PUT /booking/admin/config  owner: weekly template + settings
 //   GET  /booking/admin/slots      owner: next 14 days with open/blocked/booked status
 //   POST /booking/admin/block      owner: {start|date, blocked}
@@ -10,6 +11,7 @@
 //   GET  /booking/admin/bookings?leadId=<id>  owner: all bookings (any date/status) linked to that lead
 //   POST /booking/admin/cancel     owner: {start, id}
 //   POST /booking/admin/link       owner: {bookingId, leadId} link/re-link a booking to a lead
+//   POST /booking/admin/booking-link  owner: {leadId} -> {url} that lead's personal booking link (created or reused)
 // Admin routes require a Cognito JWT (API Gateway JWT authorizer) in group owner or manager.
 import { randomUUID, createHash } from 'node:crypto';
 import { candidateSlots, openSlots, cellsFor, iso, CALL_MIN, DEFAULT_TEMPLATE, normalizeConfig, dateKey, etParts, TZ } from './slots.mjs';
@@ -18,9 +20,11 @@ import { createMeeting, cancelMeeting } from './meeting.mjs';
 import { createNotifier } from './notify.mjs';
 import { createScheduler } from './reminder.mjs';
 import { createLeadStore, linkBookingToLead, revertLeadStatus, leadName, CALL_STATUS } from './leads.mjs';
+import { deriveToken, hashToken, isTokenShape, bookingUrl } from './token.mjs';
 
 const ORIGINS = ['https://atlantacreativeexchange.com', 'https://www.atlantacreativeexchange.com', 'https://admin.atlantacreativeexchange.com'];
 const RATE_LIMIT_PER_HOUR = 5;
+const LINK_LOOKUPS_PER_HOUR = 30;
 const ADMIN_DAYS = 14;
 const MIN = 60000;
 
@@ -42,18 +46,26 @@ function adminClaims(event) {
 
 export function createHandler(deps) {
   const { store, notifier, now = () => Date.now(), meeting = { create: createMeeting, cancel: cancelMeeting }, scheduler = null,
-    leads = null, leadStatus = CALL_STATUS, leadTimeoutMs = 1000 } = deps; // leadStatus null = link only, never touch lead status
+    leads = null, leadStatus = CALL_STATUS, leadTimeoutMs = 1000, tokenSecret = null } = deps; // leadStatus null = link only, never touch lead status
   // Lead linking must never fail or hold up the booking: bounded wait, errors logged.
   async function withTimeout(p) {
     let timer; p.catch(() => {});
     try { return await Promise.race([p, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), leadTimeoutMs); })]); }
     finally { clearTimeout(timer); }
   }
-  async function linkNewBooking(booking) {
-    if (!leads) return;
+  // tok: the personal-link record. Its lead is linked directly; email matching / lead creation is only the
+  // fallback for bookings without a link lead (or when that lead no longer exists).
+  async function linkNewBooking(booking, tok) {
+    if (!leads) {
+      if (!tok?.leadId) return;
+      const f = { leadId: tok.leadId, leadName: leadName(tok), leadPrevStatus: null, leadStatusSet: false, leadCreated: false };
+      Object.assign(booking, f);
+      try { await store.updateBooking(booking.start, booking.id, f); } catch (e) { console.error('lead link failed:', e.message); }
+      return;
+    }
     try {
       const f = await withTimeout((async () => {
-        const lead = await leads.findByEmail(booking.email);
+        const lead = (tok?.leadId && await leads.get(tok.leadId)) || await leads.findByEmail(booking.email);
         return linkBookingToLead({ leads, booking, lead, statusValue: leadStatus, newId: randomUUID(), nowIso: new Date(now()).toISOString() });
       })());
       Object.assign(booking, f);
@@ -61,6 +73,33 @@ export function createHandler(deps) {
     } catch (e) { console.error('lead link failed:', e.message); }
   }
   async function allBookings() { return store.listBookings('0'); }
+  const ipKey = (ip) => createHash('sha256').update(String(ip)).digest('hex').slice(0, 24);
+
+  // Personal link -> { hash, tok, booking } (booking = its active booked call, or null); null when invalid.
+  // A link whose booking was cancelled (or is gone) is freed again here.
+  async function resolveLink(token) {
+    if (!isTokenShape(token)) return null;
+    const hash = hashToken(token);
+    const tok = await store.getToken(hash);
+    if (!tok?.leadId) return null;
+    if (tok.bookingId) {
+      const b = tok.bookingStart ? await store.getBooking(tok.bookingStart, tok.bookingId) : null;
+      if (b && b.status !== 'cancelled') return { hash, tok, booking: b };
+      await store.releaseToken(hash, tok.bookingId);
+      delete tok.bookingId; delete tok.bookingStart;
+    }
+    return { hash, tok, booking: null };
+  }
+
+  async function lookupLink(body, ip, origin) {
+    const hits = await store.hit('L' + ipKey(ip), new Date(now()).toISOString().slice(0, 13));
+    if (hits > LINK_LOOKUPS_PER_HOUR) return json(429, { error: 'rate_limited' }, origin);
+    const r = await resolveLink(body.token);
+    if (!r) return json(404, { error: 'invalid_link' }, origin);
+    const { tok, booking: b } = r;
+    return json(200, { firstName: tok.firstName || '', lastName: tok.lastName || '', email: tok.email || '', phone: tok.phone || '',
+      booking: b ? { start: b.start, end: b.end, timezone: TZ, meetLink: b.meetLink || null } : null }, origin);
+  }
 
   async function config() { return normalizeConfig((await store.getConfig()) || DEFAULT_TEMPLATE); }
 
@@ -76,15 +115,24 @@ export function createHandler(deps) {
     if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || phone.replace(/\D/g, '').length < 10 || phone.replace(/\D/g, '').length > 15 || !isStart(body.start))
       return json(400, { error: 'invalid_input' }, origin);
     const t = now();
-    const hits = await store.hit(createHash('sha256').update(String(ip)).digest('hex').slice(0, 24), new Date(t).toISOString().slice(0, 13));
+    const hits = await store.hit(ipKey(ip), new Date(t).toISOString().slice(0, 13));
     if (hits > RATE_LIMIT_PER_HOUR) return json(429, { error: 'rate_limited' }, origin);
+    // A personal booking link (from the info form) is required.
+    const r = await resolveLink(body.token);
+    if (!r) return json(403, { error: 'invalid_link' }, origin);
+    if (r.booking) return json(409, { error: 'already_booked' }, origin);
+    const { hash, tok } = r;
     const cfg = await config();
     const open = (await slotsFor(cfg, cfg.openDays, t)).filter((s) => s.status === 'open');
     if (!open.some((s) => s.start === body.start)) return json(409, { error: 'slot_taken' }, origin);
     const startMs = Date.parse(body.start);
-    const booking = { id: randomUUID(), start: body.start, end: iso(startMs + CALL_MIN * MIN), name, email, phone, note, createdAt: new Date(t).toISOString(), provider: 'phone' };
+    const booking = { id: randomUUID(), start: body.start, end: iso(startMs + CALL_MIN * MIN), name, email, phone, note, createdAt: new Date(t).toISOString(), provider: 'phone', tokenHash: hash };
+    if (!(await store.claimToken(hash, booking.id, booking.start))) return json(409, { error: 'already_booked' }, origin);
     try { await store.reserve(booking, cellsFor(startMs)); }
-    catch (e) { if (e instanceof SlotTakenError) return json(409, { error: 'slot_taken' }, origin); throw e; }
+    catch (e) {
+      await store.releaseToken(hash, booking.id).catch((err) => console.error('token release failed:', err.message));
+      if (e instanceof SlotTakenError) return json(409, { error: 'slot_taken' }, origin); throw e;
+    }
     // Slot is ours. Create the meeting, record it, then notify; none of these may undo the booking.
     const m = await meeting.create(booking);
     if (m.provider === 'google') {
@@ -92,7 +140,7 @@ export function createHandler(deps) {
       try { await store.updateBooking(booking.start, booking.id, { provider: 'google', meetLink: m.meetLink, eventId: m.eventId, calendarId: m.calendarId }); }
       catch (e) { console.error('updateBooking failed:', e.message); }
     }
-    await linkNewBooking(booking);
+    await linkNewBooking(booking, tok);
     if (scheduler) await scheduler.create(booking, t);
     await notifier.confirmed(booking);
     return json(200, { success: true, booking: { start: booking.start, end: booking.end, timezone: TZ, meetLink: booking.meetLink || null } }, origin);
@@ -125,6 +173,10 @@ export function createHandler(deps) {
         const ip = event.requestContext?.http?.sourceIp || event.headers?.['x-forwarded-for']?.split(',')[0] || 'unknown';
         return await reserve(body, ip, origin);
       }
+      if (path.endsWith('/booking/link') && method === 'POST') {
+        const ip = event.requestContext?.http?.sourceIp || event.headers?.['x-forwarded-for']?.split(',')[0] || 'unknown';
+        return await lookupLink(body, ip, origin);
+      }
       if (path.includes('/booking/admin/')) {
         const claims = adminClaims(event);
         if (claims === null) return json(401, { error: 'unauthorized' }, origin);
@@ -153,7 +205,7 @@ export function createHandler(deps) {
         if (sub === 'bookings' && method === 'GET') {
           const leadId = event.queryStringParameters?.leadId;
           const items = leadId ? (await allBookings()).filter((b) => b.leadId === leadId) : await store.listBookings(iso(t - 60 * MIN));
-          return json(200, { bookings: items.map(({ pk, sk, ...b }) => b) }, origin);
+          return json(200, { bookings: items.map(({ pk, sk, tokenHash, ...b }) => b) }, origin);
         }
         if (sub === 'cancel' && method === 'POST') {
           if (!isStart(body.start) || !body.id) return json(400, { error: 'invalid_input' }, origin);
@@ -161,6 +213,7 @@ export function createHandler(deps) {
           if (!b) return json(404, { error: 'not_found' }, origin);
           const ok = await store.cancel(b.start, b.id, cellsFor(Date.parse(b.start)));
           if (!ok) return json(409, { error: 'already_cancelled' }, origin);
+          if (b.tokenHash) { try { await store.releaseToken(b.tokenHash, b.id); } catch (e) { console.error('token release failed:', e.message); } }
           if (scheduler) await scheduler.remove(b);
           await meeting.cancel(b);
           await notifier.cancelled(b);
@@ -169,6 +222,17 @@ export function createHandler(deps) {
             catch (e) { console.error('lead revert failed:', e.message); }
           }
           return json(200, { success: true }, origin);
+        }
+        if (sub === 'booking-link' && method === 'POST') {
+          const leadId = clean(body.leadId, 100);
+          if (!leadId) return json(400, { error: 'invalid_input' }, origin);
+          if (!leads || !tokenSecret) return json(503, { error: 'links_unavailable' }, origin);
+          const lead = await leads.get(leadId);
+          if (!lead) return json(404, { error: 'lead_not_found' }, origin);
+          const token = deriveToken(tokenSecret, leadId);
+          const created = await store.putToken(hashToken(token), { leadId, firstName: lead.firstName || '', lastName: lead.lastName === '-' ? '' : (lead.lastName || ''),
+            email: String(lead.email || '').trim().toLowerCase(), phone: lead.phone || '', createdAt: new Date(t).toISOString() });
+          return json(200, { url: bookingUrl(token), created }, origin);
         }
         if (sub === 'link' && method === 'POST') {
           const bookingId = clean(body.bookingId, 100), leadId = clean(body.leadId, 100);
@@ -209,6 +273,7 @@ export async function handler(event) {
     const leads = process.env.QUOTE_TABLE ? createLeadStore({ client, C, table: process.env.QUOTE_TABLE }) : null;
     real = createHandler({
       leads, leadStatus: process.env.LEAD_CALL_STATUS === 'on' ? CALL_STATUS : null,
+      tokenSecret: process.env.BOOKING_TOKEN_SECRET || null, // same value as on ACE-QuoteHandler
       store: createStore({ client, C, table: process.env.BOOKING_TABLE || 'ACE-Booking' }),
       scheduler: createScheduler({ client: new SchedulerClient({ region }), CreateScheduleCommand, DeleteScheduleCommand }),
       notifier: createNotifier({ ses: new SESClient({ region }), sms: new PinpointSMSVoiceV2Client({ region }), SendRawEmailCommand, SendTextMessageCommand }),

@@ -13,7 +13,7 @@ import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';
 import { PinpointSMSVoiceV2Client, SendTextMessageCommand } from '@aws-sdk/client-pinpoint-sms-voice-v2';
 import { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminAddUserToGroupCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
-import { randomUUID, createHmac, timingSafeEqual } from 'crypto';
+import { randomUUID, createHmac, createHash, timingSafeEqual } from 'crypto';
 import { ScanCommand, UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
 
 /**
@@ -405,8 +405,10 @@ export const handler = async (event) => {
         // 4. Send owner email (full details + AI analysis)
         await sendOwnerEmail(quoteId, body, aiAnalysis);
 
+        // 4b. Personal booking link (token hash stored in ACE-Booking). Never blocks the quote.
+        const bookingUrl = await createBookingLink(quoteId, body);
         // 5. Send customer confirmation
-        await sendCustomerConfirmation(body);
+        await sendCustomerConfirmation(body, bookingUrl);
 
         // 6. SMS notification to owner
         await sendSmsNotification(body);
@@ -414,7 +416,7 @@ export const handler = async (event) => {
         return {
             statusCode: 200,
             headers,
-            body: JSON.stringify({ success: true, quoteId })
+            body: JSON.stringify({ success: true, quoteId, bookingUrl })
         };
 
     } catch (err) {
@@ -487,6 +489,31 @@ async function saveQuote(quoteId, data) {
     await dynamo.send(new PutItemCommand({ TableName: TABLE_NAME, Item: item }));
 }
 
+// === PERSONAL BOOKING LINK ===
+// Token = HMAC-SHA256(BOOKING_TOKEN_SECRET, 'ace-booking-link:' + leadId), base64url (256 bits).
+// Only sha256(token) is stored, as pk TOKEN#<hash> in ACE-Booking. The booking Lambda derives the
+// same token from the lead id, so the admin "Copy booking link" can reuse it. Keep both in sync
+// (infra/lambda/booking/token.mjs). Returns null (quote still succeeds) when unset or on any error.
+async function createBookingLink(quoteId, data) {
+    const secret = process.env.BOOKING_TOKEN_SECRET;
+    if (!secret) return null;
+    try {
+        const token = createHmac('sha256', secret).update('ace-booking-link:' + quoteId).digest('base64url');
+        const hash = createHash('sha256').update(token).digest('hex');
+        try {
+            await docClient.send(new PutCommand({
+                TableName: process.env.BOOKING_TABLE || 'ACE-Booking',
+                Item: { pk: `TOKEN#${hash}`, sk: 'lead', leadId: quoteId, firstName: data.firstName || '', lastName: data.lastName || '',
+                    email: String(data.email || '').trim().toLowerCase(), phone: data.phone || '', createdAt: new Date().toISOString() },
+                ConditionExpression: 'attribute_not_exists(pk)',
+            }));
+        } catch (err) { if (err?.name !== 'ConditionalCheckFailedException') throw err; }
+        return `${SITE_BASE_URL}/book.html#t=${token}`;
+    } catch (err) {
+        console.error('Booking link failed:', err?.message);
+        return null;
+    }
+}
 // === SAVE TO AMPLIFY TABLE (Admin Portal) ===
 async function saveToAmplifyTable(quoteId, data, aiAnalysis) {
     const now = new Date().toISOString();
@@ -747,8 +774,11 @@ ${aiAnalysis ? `<div style="background:#262626;border-radius:8px;padding:16px;ma
     }));
 }
 
-async function sendDigitalCustomerConfirmation(data) {
+async function sendDigitalCustomerConfirmation(data, bookingUrl) {
     const e = escapeHtml;
+    const bookingLine = bookingUrl
+        ? `<p style="color: #555; font-size: 16px; line-height: 1.6;">Pick a time for your call: <a href="${e(bookingUrl)}" style="color: #7b2ff7;">${e(bookingUrl)}</a></p>`
+        : '';
     const line = (label, value) => value
         ? `<p style="color: #555; font-size: 14px; margin: 4px 0;"><strong>${label}:</strong> ${e(value)}</p>`
         : '';
@@ -777,7 +807,7 @@ ${line('Current website', data.currentWebsite)}
 ${line('Timeline', data.timeline)}
 ${line('Preferred contact', contactPref)}
 </div>
-
+${bookingLine}
 <p style="color: #555; font-size: 16px; line-height: 1.6; margin-top: 24px;">If you have questions in the meantime, reply to this email or reach us at <a href="mailto:info@atlantacreativeexchange.com" style="color: #7b2ff7;">info@atlantacreativeexchange.com</a>.</p>
 
 <p style="color: #555; font-size: 16px; margin-top: 24px;">— Danny Wilson, Atlanta Creative Exchange</p>
@@ -843,10 +873,13 @@ ${!isDigital ? `<tr><td style="color:#a0a0a0;padding:6px 0;">Date:</td><td>${fir
 }
 
 // === CUSTOMER CONFIRMATION EMAIL ===
-async function sendCustomerConfirmation(data) {
+async function sendCustomerConfirmation(data, bookingUrl) {
     if (data.serviceType === 'digital') {
-        return sendDigitalCustomerConfirmation(data);
+        return sendDigitalCustomerConfirmation(data, bookingUrl);
     }
+    const bookingLine = bookingUrl
+        ? `<p style="color: #555; font-size: 16px; line-height: 1.6;">Pick a time for your call: <a href="${escapeHtml(bookingUrl)}" style="color: #7b2ff7;">${escapeHtml(bookingUrl)}</a></p>`
+        : '';
     const htmlBody = `
 <html>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8f8f8; color: #222; padding: 32px;">
@@ -875,6 +908,7 @@ ${data.timeline ? `<p style="color: #555; font-size: 14px; margin: 4px 0;"><stro
 
 ${data.serviceType === 'digital' ? '' : `<p style="color: #555; font-size: 14px; line-height: 1.6;"><strong>Payment Terms:</strong> A deposit is required to secure your date. The remaining balance is due within 24 hours of event completion. We'll provide full payment details with your quote.</p>`}
 
+${bookingLine}
 <p style="color: #555; font-size: 16px; line-height: 1.6; margin-top: 24px;">If you have questions in the meantime, reply to this email or reach us at <a href="mailto:info@atlantacreativeexchange.com" style="color: #7b2ff7;">info@atlantacreativeexchange.com</a>.</p>
 
 <p style="color: #555; font-size: 16px; margin-top: 24px;">— The ACE Team</p>

@@ -5,6 +5,7 @@
 //   CELL/<iso 5-min>         lock cell: a booking owns 35 minutes (30 call + 5 buffer)
 //   BOOKING/<startIso>#<id>  booking record
 //   RL#<hash>/<hourKey>      rate-limit counter (TTL attribute `ttl`)
+//   TOKEN#<sha256>/lead      personal booking link: leadId + prefill; bookingId/bookingStart while booked
 // Double-booking is prevented by one TransactWrite that puts the booking and
 // every cell with attribute_not_exists(sk); if any cell exists the whole write fails.
 export class SlotTakenError extends Error { constructor() { super('slot_taken'); this.name = 'SlotTakenError'; } }
@@ -80,6 +81,35 @@ export function createStore({ client, C, table }) {
         ] }));
       } catch (e) { if (e?.name === 'TransactionCanceledException') return false; throw e; }
       return true;
+    },
+    // --- personal booking links: TOKEN#<sha256(token)> / lead ---
+    async getToken(hash) {
+      const r = await client.send(new C.GetCommand({ TableName: T, Key: { pk: `TOKEN#${hash}`, sk: 'lead' } })); return r.Item || null;
+    },
+    /** Create the token record unless it exists. Returns true when created, false when it already existed. */
+    async putToken(hash, fields) {
+      try {
+        await client.send(new C.PutCommand({ TableName: T, Item: { pk: `TOKEN#${hash}`, sk: 'lead', ...fields }, ConditionExpression: 'attribute_not_exists(pk)' }));
+        return true;
+      } catch (e) { if (e?.name === 'ConditionalCheckFailedException') return false; throw e; }
+    },
+    /** Mark the link as used by a booking. False if it is missing or already holds a booking. */
+    async claimToken(hash, bookingId, start) {
+      try {
+        await client.send(new C.UpdateCommand({ TableName: T, Key: { pk: `TOKEN#${hash}`, sk: 'lead' },
+          UpdateExpression: 'SET #bid = :b, #bst = :s', ConditionExpression: 'attribute_exists(pk) AND attribute_not_exists(#bid)',
+          ExpressionAttributeNames: { '#bid': 'bookingId', '#bst': 'bookingStart' }, ExpressionAttributeValues: { ':b': bookingId, ':s': start } }));
+        return true;
+      } catch (e) { if (e?.name === 'ConditionalCheckFailedException') return false; throw e; }
+    },
+    /** Free the link again, only if it still points at this booking. */
+    async releaseToken(hash, bookingId) {
+      try {
+        await client.send(new C.UpdateCommand({ TableName: T, Key: { pk: `TOKEN#${hash}`, sk: 'lead' },
+          UpdateExpression: 'REMOVE #bid, #bst', ConditionExpression: '#bid = :b',
+          ExpressionAttributeNames: { '#bid': 'bookingId', '#bst': 'bookingStart' }, ExpressionAttributeValues: { ':b': bookingId } }));
+        return true;
+      } catch (e) { if (e?.name === 'ConditionalCheckFailedException') return false; throw e; }
     },
     /** Increment a per-hour counter and return the new count. */
     async hit(key, hourKey) {

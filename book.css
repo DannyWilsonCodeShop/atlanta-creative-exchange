@@ -28,3 +28,5 @@
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 #confirmBtn[disabled]{opacity:.6;cursor:progress}
 @media(min-width:861px){.book-slots{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+.book-lead a{color:var(--cyan);text-decoration:underline;overflow-wrap:anywhere}
+#stepGate .btn,#stepBooked .btn{margin-top:8px}

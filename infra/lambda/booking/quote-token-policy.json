@@ -1,0 +1,12 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "QuoteHandlerWritesBookingLinkTokens",
+      "Effect": "Allow",
+      "Action": ["dynamodb:PutItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:463470937777:table/ACE-Booking",
+      "Condition": { "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["TOKEN#*"] } }
+    }
+  ]
+}

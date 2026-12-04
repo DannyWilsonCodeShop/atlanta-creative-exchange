@@ -47,3 +47,11 @@ aws lambda update-function-code --function-name ACE-BookingHandler --region us-e
 #   REMINDER_TARGET_ARN=arn:aws:lambda:us-east-1:463470937777:function:ACE-BookingHandler
 ```
 Do not re-run `deploy-booking.sh` for code updates (it adds a duplicate API integration).
+## Personal booking links (Book a call)
+Booking needs a personal link `https://atlantacreativeexchange.com/book.html#t=<token>`. The info form (ACE-QuoteHandler) creates it on submit and returns it as `bookingUrl`; the admin lead page "Copy booking link" creates or reuses one. The token is `HMAC-SHA256(BOOKING_TOKEN_SECRET, 'ace-booking-link:' + leadId)` (base64url, 256 bits); only `sha256(token)` is stored, as `pk TOKEN#<hash>, sk lead` in ACE-Booking (leadId, first/last name, email, phone; `bookingId`/`bookingStart` while a call is booked). The token sits in the URL fragment, so it is not sent in requests or Referer headers.
+- Routes (booking integration): public `POST /booking/link` `{token}` -> prefill + booked call (30 lookups per IP per hour); `POST /booking/reserve` now needs `{token}` (403 `invalid_link`, 409 `already_booked`); owner `POST /booking/admin/booking-link` `{leadId}` -> `{url, created}` (JWT authorizer).
+- Env: `BOOKING_TOKEN_SECRET` (the same random value, at least 32 bytes, on both ACE-BookingHandler and ACE-QuoteHandler). Unset on the quote Lambda: quotes work, no link. Unset on the booking Lambda: Copy booking link returns 503.
+- Revoking: tokens derive from the lead id, so one link cannot be revoked alone. Changing `BOOKING_TOKEN_SECRET` on both Lambdas invalidates every issued link (Copy booking link then issues new ones; stored old hashes simply stop matching new links).
+- IAM: the ACE-QuoteHandler role needs `infra/lambda/booking/quote-token-policy.json` (PutItem on ACE-Booking, TOKEN# keys only).
+- Zip: `zip -j /tmp/booking.zip index.mjs slots.mjs store.mjs meeting.mjs notify.mjs reminder.mjs leads.mjs token.mjs`.
+- A link works until the person books; then it shows the booked call. Cancelling the booking frees the link again.

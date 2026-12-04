@@ -147,6 +147,18 @@
         });
     });
 
+    // === PERSONAL BOOKING LINK (thank-you screen) ===
+    // The quote API returns https://atlantacreativeexchange.com/book.html#t=<token>; keep it on this site.
+    function showBookingLink(url) {
+        const box = document.getElementById('quoteBookBox');
+        const link = document.getElementById('quoteBookCall');
+        if (!box || !link) return;
+        const m = typeof url === 'string' && /^https:\/\/(www\.)?atlantacreativeexchange\.com(\/book\.html#t=[A-Za-z0-9_-]{43})$/.exec(url);
+        box.hidden = !m;
+        if (m) link.setAttribute('href', m[2]);
+    }
+    const bookLink = document.getElementById('quoteBookCall');
+    if (bookLink) bookLink.addEventListener('click', () => closeModal());
     // === FORM SUBMISSION ===
     form.addEventListener('submit', async function (e) {
         e.preventDefault();
@@ -201,6 +213,7 @@
 
             const result = await response.json();
             if (result.error) throw new Error(result.error);
+            showBookingLink(result.bookingUrl);
 
             // Show success
             document.querySelectorAll('.quote-step').forEach(s => s.classList.remove('active'));
@@ -220,6 +233,8 @@
         }
     });
 
+    // The booking page opens the form from its own button; no floating button or popup there.
+    const onBookPage = document.body.classList.contains('book-page');
     // === FLOATING ACTION BUTTON ===
     const fab = document.createElement('button');
     fab.className = 'quote-fab';
@@ -233,7 +248,7 @@
     fab.addEventListener('click', () => {
         openModal();
     });
-    document.body.appendChild(fab);
+    if (!onBookPage) document.body.appendChild(fab);
 
     // === POPUP AFTER DELAY ===
     const popup = document.createElement('div');
@@ -245,7 +260,7 @@
         <p>See it first with a free demo of your web or mobile app build — no obligation. Our team responds within 24 hours.</p>
         <button class="btn btn-primary" onclick="openQuoteModal()">Request a free demo</button>
     `;
-    document.body.appendChild(popup);
+    if (!onBookPage) document.body.appendChild(popup);
 
     // Dismiss popup
     popup.querySelector('.quote-popup-close').addEventListener('click', () => {
@@ -254,7 +269,7 @@
     });
 
     // Show popup after 15 seconds (only once per session)
-    if (!sessionStorage.getItem('ace_popup_dismissed')) {
+    if (!onBookPage && !sessionStorage.getItem('ace_popup_dismissed')) {
         setTimeout(() => {
             if (!modal.classList.contains('active')) {
                 popup.classList.add('visible');

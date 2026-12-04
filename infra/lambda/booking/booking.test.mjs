@@ -9,6 +9,7 @@ import { createNotifier, buildRaw, buildIcs } from './notify.mjs';
 import { createMeeting, googleToken, eventBody } from './meeting.mjs';
 import { createScheduler } from './reminder.mjs';
 import { createLeadStore, leadItemFromBooking } from './leads.mjs';
+import { deriveToken, hashToken, isTokenShape } from './token.mjs';
 
 // ---------- in-memory DynamoDB emulating the commands the store uses ----------
 class Cmd { constructor(i) { this.input = i; this.kind = new.target.name; } }
@@ -18,12 +19,19 @@ function fakeDb() {
   const rows = new Map(); const k = (pk, sk) => `${pk}\u0000${sk}`;
   const err = () => Object.assign(new Error('cancelled'), { name: 'TransactionCanceledException' });
   const put = (i, cond) => { if (cond?.includes('attribute_not_exists') && rows.has(k(i.pk, i.sk))) throw err(); rows.set(k(i.pk, i.sk), { ...i }); };
-  const upd = (inp) => {
+  const ccf = () => Object.assign(new Error('conditional'), { name: 'ConditionalCheckFailedException' });
+  const upd = (inp, tx = true) => {
     const key = k(inp.Key.pk, inp.Key.sk); const row = rows.get(key) || { ...inp.Key };
     const v = inp.ExpressionAttributeValues, n = inp.ExpressionAttributeNames || {};
-    if (inp.ConditionExpression?.includes('#s = :ok') && row.status !== v[':ok']) throw err();
+    const fail = () => { throw tx ? err() : ccf(); };
+    const cond = inp.ConditionExpression || '';
+    if (cond.includes('#s = :ok') && row.status !== v[':ok']) fail();
+    if (cond.includes('attribute_exists(pk)') && !rows.has(key)) fail();
+    if (cond.includes('attribute_not_exists(#bid)') && row.bookingId) fail();
+    if (cond === '#bid = :b' && row.bookingId !== v[':b']) fail();
     if (inp.UpdateExpression.startsWith('ADD hits')) { row.hits = (row.hits || 0) + 1; row.ttl = v[':ttl']; }
     else if (inp.UpdateExpression.includes('#s = :c')) { row.status = v[':c']; row.cancelledAt = v[':t']; }
+    else if (inp.UpdateExpression.startsWith('REMOVE ')) { for (const a of inp.UpdateExpression.slice(7).split(', ')) delete row[n[a]]; }
     else for (const m of inp.UpdateExpression.slice(4).split(', ')) { const [a, b] = m.split(' = '); row[n[a]] = v[b]; }
     rows.set(key, row); return row;
   };
@@ -31,9 +39,9 @@ function fakeDb() {
     const i = c.input;
     switch (c.kind) {
       case 'GetCommand': return { Item: rows.get(k(i.Key.pk, i.Key.sk)) };
-      case 'PutCommand': put(i.Item); return {};
+      case 'PutCommand': try { put(i.Item, i.ConditionExpression); } catch { throw ccf(); } return {};
       case 'DeleteCommand': rows.delete(k(i.Key.pk, i.Key.sk)); return {};
-      case 'UpdateCommand': return { Attributes: { hits: upd(i).hits } };
+      case 'UpdateCommand': return { Attributes: { hits: upd(i, false).hits } };
       case 'QueryCommand': {
         // Real DynamoDB rejects names/values that the expression does not use.
         for (const n of [...Object.keys(i.ExpressionAttributeNames || {}), ...Object.keys(i.ExpressionAttributeValues || {})]) {
@@ -166,13 +174,22 @@ function setup({ now = Date.parse('2025-06-02T13:00:00Z'), meeting, scheduler } 
   const sent = { emails: [], sms: [] };
   class Raw { constructor(i) { this.i = i; } } class Txt { constructor(i) { this.i = i; } }
   const notifier = createNotifier({ ses: { send: async (c) => { sent.emails.push(c.i); } }, sms: { send: async (c) => { sent.sms.push(c.i); } }, SendRawEmailCommand: Raw, SendTextMessageCommand: Txt });
-  const h = createHandler({ store, notifier, scheduler, now: () => now, meeting: meeting || { create: async () => ({ provider: 'phone' }), cancel: async () => false } });
-  const call = async (method, path, body, extra = {}) => { const r = await h({ rawPath: path, requestContext: { http: { method, sourceIp: extra.ip || '1.1.1.1' }, ...(extra.rc || {}) }, body: body && JSON.stringify(body), headers: { origin: 'https://atlantacreativeexchange.com' } }); return { ...r, json: JSON.parse(r.body) }; };
+  const h = createHandler({ store, notifier, scheduler, now: () => now, tokenSecret: SECRET, meeting: meeting || { create: async () => ({ provider: 'phone' }), cancel: async () => false } });
+  const call = async (method, path, body, extra = {}) => { body = await withToken(store, body); const r = await h({ rawPath: path, requestContext: { http: { method, sourceIp: extra.ip || '1.1.1.1' }, ...(extra.rc || {}) }, body: body && JSON.stringify(body), headers: { origin: 'https://atlantacreativeexchange.com' } }); return { ...r, json: JSON.parse(r.body) }; };
   return { db, store, sent, call };
 }
+// token: 'auto' in a request body = a fresh personal link (as created by the info form) for lead `auto-N`, which is not in the Quote table.
+const SECRET = 'test-secret';
+let autoN = 0;
+async function seedLink(store, leadId, extra = {}) {
+  const token = deriveToken(SECRET, leadId);
+  await store.putToken(hashToken(token), { leadId, firstName: 'Pat', lastName: 'Prospect', email: 'pat@example.com', phone: '(404) 555-1212', ...extra });
+  return token;
+}
+async function withToken(store, body) { return body?.token === 'auto' ? { ...body, token: await seedLink(store, `auto-${++autoN}`) } : body; }
 const WED_CFG = { config: { weekly: { 3: [{ start: '10:00', end: '12:00' }] }, openDays: 7, minNoticeMin: 0 } };
 const OWNER = { authorizer: { jwt: { claims: { 'cognito:groups': '[owner]' } } } };
-const good = (start) => ({ start, name: 'Pat Prospect', email: 'Pat@Example.com', phone: '(404) 555-1212', note: 'A booking app' });
+const good = (start) => ({ start, name: 'Pat Prospect', email: 'Pat@Example.com', phone: '(404) 555-1212', note: 'A booking app', token: 'auto' });
 
 test('public slots list only start/end; booked slot disappears immediately', async () => {
   const s = setup();
@@ -399,8 +416,9 @@ const lead = (id, email, status, createdAt, first = 'Pat', last = 'P') => ({ id,
 function lsetup(seed, opts = {}) {
   const q = fakeQuotes(seed); const s = setup();
   const h = createHandler({ store: s.store, notifier: { confirmed: async () => {}, cancelled: async () => {}, reminder: async () => {} }, now: () => Date.parse('2025-06-02T13:00:00Z'),
-    meeting: { create: async () => ({ provider: 'phone' }), cancel: async () => false }, leads: opts.noLeads ? null : (opts.leads || q.store), leadStatus: 'leadStatus' in opts ? opts.leadStatus : 'call_scheduled', leadTimeoutMs: opts.timeout || 1000 });
-  const call = async (method, path, body, extra = {}) => { const r = await h({ rawPath: path, queryStringParameters: extra.qs, requestContext: { http: { method, sourceIp: '1.1.1.1' }, ...(extra.rc || {}) }, body: body && JSON.stringify(body), headers: { origin: 'https://atlantacreativeexchange.com' } }); return { ...r, json: JSON.parse(r.body) }; };
+    meeting: { create: async () => ({ provider: 'phone' }), cancel: async () => false }, leads: opts.noLeads ? null : (opts.leads || q.store), leadStatus: 'leadStatus' in opts ? opts.leadStatus : 'call_scheduled', leadTimeoutMs: opts.timeout || 1000,
+    tokenSecret: 'noSecret' in opts ? null : SECRET });
+  const call = async (method, path, body, extra = {}) => { body = await withToken(s.store, body); const r = await h({ rawPath: path, queryStringParameters: extra.qs, requestContext: { http: { method, sourceIp: '1.1.1.1' }, ...(extra.rc || {}) }, body: body && JSON.stringify(body), headers: { origin: 'https://atlantacreativeexchange.com' } }); return { ...r, json: JSON.parse(r.body) }; };
   return { ...s, q, call };
 }
 const book = async (s, who = {}) => { await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER }); return s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), ...who }); };
@@ -494,4 +512,124 @@ test('lead failures and slowness never break the booking', async () => {
   const s4 = lsetup([lead('L', 'pat@example.com', 'new', '2025-05-01')]); await book(s4); const [b] = await bookingsOf(s4);
   s4.q.client.send = async () => { throw new Error('down'); };
   assert.equal((await s4.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER })).statusCode, 200);
+});
+// ---------------------------------- personal booking links ----------------------------------
+const ADMIN_LINK = '/booking/admin/booking-link';
+const lookup = (s, token, ip) => s.call('POST', '/booking/link', { token }, { ip });
+test('token: 256-bit base64url, derived per lead, only its sha256 is stored', async () => {
+  const t1 = deriveToken(SECRET, 'lead-1'), t2 = deriveToken(SECRET, 'lead-2');
+  assert.ok(isTokenShape(t1)); assert.equal(Buffer.from(t1, 'base64url').length, 32);
+  assert.notEqual(t1, t2); assert.equal(t1, deriveToken(SECRET, 'lead-1')); assert.notEqual(t1, deriveToken('other', 'lead-1'));
+  const s = setup(); await seedLink(s.store, 'lead-1');
+  const rows = [...s.db.rows.values()].filter((r) => r.pk.startsWith('TOKEN#'));
+  assert.equal(rows.length, 1); assert.equal(rows[0].pk, `TOKEN#${hashToken(t1)}`); assert.equal(rows[0].leadId, 'lead-1');
+  assert.ok(!JSON.stringify([...s.db.rows.values()]).includes(t1), 'raw token never stored');
+});
+test('link lookup: returns only prefill fields; bad/unknown tokens 404; rate limited', async () => {
+  const s = setup(); const token = await seedLink(s.store, 'lead-1', { organization: 'secret org', note: 'x' });
+  const r = await lookup(s, token);
+  assert.equal(r.statusCode, 200);
+  assert.deepEqual(r.json, { firstName: 'Pat', lastName: 'Prospect', email: 'pat@example.com', phone: '(404) 555-1212', booking: null });
+  assert.equal((await lookup(s, 'short')).statusCode, 404);
+  assert.equal((await lookup(s, deriveToken(SECRET, 'unknown'))).statusCode, 404);
+  assert.equal((await lookup(s, undefined)).statusCode, 404);
+  const codes = []; for (let i = 0; i < 32; i++) codes.push((await lookup(s, token, '8.8.8.8')).statusCode);
+  assert.deepEqual(codes.slice(-2), [429, 429]); assert.equal(codes[0], 200);
+});
+test('reserve: rejected without a token or with a bad/unknown token; nothing is booked', async () => {
+  const s = setup(); await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  for (const token of [undefined, '', 'abc', 'x'.repeat(43) + '!', deriveToken('wrong-secret', 'lead-1')]) {
+    const r = await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), token });
+    assert.equal(r.statusCode, 403); assert.equal(r.json.error, 'invalid_link');
+  }
+  assert.equal((await s.call('GET', '/booking/slots')).json.slots.length, 3);
+  assert.equal(s.sent.emails.length, 0);
+});
+test('reserve with a token links to that lead directly (not the newest email match) and records no token', async () => {
+  const s = lsetup([lead('mine', 'old@y.co', 'new', '2025-01-01', 'Jo', 'Form'), lead('other', 'pat@example.com', 'new', '2025-05-01')]);
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  const token = await seedLink(s.store, 'mine');
+  const r = await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), token });
+  assert.equal(r.statusCode, 200);
+  const [b] = await bookingsOf(s, 'mine');
+  assert.deepEqual([b.leadId, b.leadName, b.leadCreated, b.leadStatusSet, b.leadPrevStatus], ['mine', 'Jo Form', false, true, 'new']);
+  assert.equal(b.tokenHash, undefined); // not returned to admin
+  assert.equal(s.q.rows.get('mine').status, 'call_scheduled'); assert.equal(s.q.rows.get('other').status, 'new'); assert.equal(s.q.rows.size, 2);
+  assert.ok(!JSON.stringify([...s.db.rows.values()]).includes(token));
+});
+test('token lead with an advanced status keeps it (never moves backward)', async () => {
+  const s = lsetup([lead('mine', 'pat@example.com', 'quoted', '2025-01-01')]);
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), token: await seedLink(s.store, 'mine') });
+  assert.equal(s.q.rows.get('mine').status, 'quoted'); assert.equal((await bookingsOf(s, 'mine')).length, 1);
+});
+test('after booking the link shows the booked call and cannot book again; after cancel it works again', async () => {
+  const s = setup(); await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  const token = await seedLink(s.store, 'lead-1');
+  assert.equal((await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), token })).statusCode, 200);
+  let r = await lookup(s, token);
+  assert.deepEqual(r.json.booking, { start: '2025-06-04T14:00:00Z', end: '2025-06-04T14:30:00Z', timezone: 'America/New_York', meetLink: null });
+  r = await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:35:00Z'), token });
+  assert.equal(r.statusCode, 409); assert.equal(r.json.error, 'already_booked');
+  const [b] = (await s.call('GET', '/booking/admin/bookings', null, { rc: OWNER })).json.bookings;
+  await s.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER });
+  assert.equal((await lookup(s, token)).json.booking, null);
+  assert.equal((await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:35:00Z'), token })).statusCode, 200);
+  assert.equal((await lookup(s, token)).json.booking.start, '2025-06-04T14:35:00Z');
+});
+test('a link is not used up when the slot was taken, and a stale booking reference is freed', async () => {
+  const s = setup(); await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  await s.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'));
+  const token = await seedLink(s.store, 'lead-1');
+  // Race: the slot is offered but the cell write fails; the claim is released.
+  const orig = s.store.reserve; s.store.reserve = async () => { const { SlotTakenError } = await import('./store.mjs'); throw new SlotTakenError(); };
+  assert.equal((await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:35:00Z'), token })).json.error, 'slot_taken');
+  s.store.reserve = orig;
+  assert.equal((await lookup(s, token)).json.booking, null);
+  assert.equal((await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:35:00Z'), token })).statusCode, 200);
+  // booking record deleted out from under the link -> link works again
+  const tok = await s.store.getToken(hashToken(token));
+  s.db.rows.delete(`BOOKING\u0000${tok.bookingStart}#${tok.bookingId}`);
+  assert.equal((await lookup(s, token)).json.booking, null);
+});
+test('Copy booking link: creates once, then reuses the same link; prefill from the lead; old leads without a token work', async () => {
+  const s = lsetup([lead('L1', ' Pat@Example.com ', 'new', '2025-05-01', 'Pat', '-')]);
+  const r1 = await s.call('POST', ADMIN_LINK, { leadId: 'L1' }, { rc: OWNER });
+  assert.equal(r1.statusCode, 200); assert.equal(r1.json.created, true);
+  assert.equal(r1.json.url, 'https://atlantacreativeexchange.com/book.html#t=' + deriveToken(SECRET, 'L1'));
+  const r2 = await s.call('POST', ADMIN_LINK, { leadId: 'L1' }, { rc: OWNER });
+  assert.equal(r2.json.url, r1.json.url); assert.equal(r2.json.created, false);
+  assert.equal([...s.db.rows.values()].filter((r) => r.pk.startsWith('TOKEN#')).length, 1);
+  const token = r1.json.url.split('#t=')[1];
+  assert.deepEqual((await lookup(s, token)).json, { firstName: 'Pat', lastName: '', email: 'pat@example.com', phone: '', booking: null });
+  // a link the info form already created (same derivation) is reused, prefill kept
+  const formToken = await seedLink(s.store, 'L2', { firstName: 'Form' });
+  s.q.rows.set('L2', lead('L2', 'f@y.co', 'new', '2025-05-02', 'Changed'));
+  const r3 = await s.call('POST', ADMIN_LINK, { leadId: 'L2' }, { rc: OWNER });
+  assert.equal(r3.json.url.split('#t=')[1], formToken); assert.equal(r3.json.created, false);
+  assert.equal((await lookup(s, formToken)).json.firstName, 'Form');
+  assert.equal((await s.call('POST', ADMIN_LINK, { leadId: 'nope' }, { rc: OWNER })).statusCode, 404);
+  assert.equal((await s.call('POST', ADMIN_LINK, {}, { rc: OWNER })).statusCode, 400);
+  assert.equal((await lsetup([lead('L1', 'a@b.co', 'new', '2025-05-01')], { noSecret: true }).call('POST', ADMIN_LINK, { leadId: 'L1' }, { rc: OWNER })).statusCode, 503);
+});
+test('Copy booking link route: 401 without JWT, 403 for other groups, 200 for manager', async () => {
+  const s = lsetup([lead('L1', 'a@b.co', 'new', '2025-05-01')]);
+  assert.equal((await s.call('POST', ADMIN_LINK, { leadId: 'L1' })).statusCode, 401);
+  assert.equal((await s.call('POST', ADMIN_LINK, { leadId: 'L1' }, { rc: { authorizer: { jwt: { claims: { 'cognito:groups': '[customer]' } } } } })).statusCode, 403);
+  assert.equal((await s.call('POST', ADMIN_LINK, { leadId: 'L1' }, { rc: { authorizer: { jwt: { claims: { 'cognito:groups': '[manager]' } } } } })).statusCode, 200);
+  assert.equal([...s.db.rows.values()].filter((r) => r.pk.startsWith('TOKEN#')).length, 1);
+});
+test('the token never appears in logs', async () => {
+  const logs = []; const orig = [console.log, console.error, console.warn];
+  console.log = console.error = console.warn = (...a) => logs.push(a.map(String).join(' '));
+  try {
+    const boom = { findByEmail: async () => { throw new Error('ddb down'); }, create: async () => { throw new Error('x'); }, get: async () => { throw new Error('get failed'); }, setStatus: async () => false };
+    const s = lsetup([], { leads: boom }); await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+    const token = await seedLink(s.store, 'L1');
+    await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:00:00Z'), token });
+    await lookup(s, token); await s.call('POST', '/booking/reserve', { ...good('2025-06-04T14:35:00Z'), token });
+    const [b] = await bookingsOf(s); await s.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER });
+    assert.ok(logs.length > 0);
+    assert.ok(!logs.some((l) => l.includes(token)));
+  } finally { [console.log, console.error, console.warn] = orig; }
 });

@@ -24,6 +24,7 @@ a{color:inherit;text-decoration:none}
 .btn-primary,.btn-outline{background:linear-gradient(#0e0e0e,#0e0e0e) padding-box,var(--grad) border-box}
 .btn-full{width:100%}
 .hero .btn{align-self:flex-start}
+.hero-ctas{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 .big-btn{font-size:clamp(1.125rem,2.5vw,2rem);padding:20px clamp(28px,5vw,54px)}
 .progress{position:fixed;top:0;left:0;height:4px;width:100%;transform:scaleX(0);transform-origin:left;background:var(--grad);z-index:100;will-change:transform}
 
@@ -187,6 +188,7 @@ a{color:inherit;text-decoration:none}
   .sec-head{margin-bottom:32px}
   .cta .btn{width:100%;max-width:420px}
   .hero .btn{width:100%;max-width:420px}
+  .hero-ctas{flex-direction:column;align-items:stretch;width:100%;max-width:420px}
 }
 @media(max-width:480px){.footer{flex-direction:column;align-items:flex-start}}
 @media(prefers-reduced-motion:reduce){
@@ -790,3 +792,6 @@ a{color:inherit;text-decoration:none}
     .quote-form .form-row { grid-template-columns: 1fr; gap: 0; }
     .quote-form .checkbox-group { grid-template-columns: 1fr; }
 }
+/* Thank-you screen: personal booking link */
+.success-book{margin-top:20px;padding-top:20px;border-top:1px solid #2a2a35}
+.success-book .btn{margin-top:8px}
