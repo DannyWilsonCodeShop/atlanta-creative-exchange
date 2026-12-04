@@ -11,7 +11,13 @@
 
 class StubClient {
     constructor() {}
-    async send() {
+    async send(cmd) {
+        // Tests may opt in: record every command and answer via a responder.
+        // With no responder set, behavior is unchanged (throws).
+        if (typeof globalThis.__awsResponder === 'function') {
+            (globalThis.__awsSent ||= []).push(cmd);
+            return globalThis.__awsResponder(cmd);
+        }
         throw new Error('aws-sdk stub: unexpected AWS SDK call in a unit test');
     }
 }

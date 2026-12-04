@@ -450,6 +450,11 @@ async function saveQuote(quoteId, data) {
         item.digitalBudget = { S: data.digitalBudget || '' };
         item.ongoingSupport = { S: data.ongoingSupport || '' };
         item.digitalNotes = { S: data.digitalNotes || '' };
+        item.currentWebsite = { S: data.currentWebsite || '' };
+        item.businessOffer = { S: data.businessOffer || '' };
+        item.targetCustomers = { S: data.targetCustomers || '' };
+        item.preferredContact = { S: data.preferredContact || '' };
+        item.bestCallTime = { S: data.bestCallTime || '' };
     } else {
         item.eventType = { S: data.eventType || '' };
         item.eventDates = { S: JSON.stringify(data.eventDates || []) };
@@ -510,6 +515,11 @@ async function saveToAmplifyTable(quoteId, data, aiAnalysis) {
         item.digitalBudget = data.digitalBudget || null;
         item.ongoingSupport = data.ongoingSupport || null;
         item.digitalNotes = data.digitalNotes || null;
+        item.currentWebsite = data.currentWebsite || null;
+        item.businessOffer = data.businessOffer || null;
+        item.targetCustomers = data.targetCustomers || null;
+        item.preferredContact = data.preferredContact || null;
+        item.bestCallTime = data.bestCallTime || null;
     } else {
         item.eventType = data.eventType || null;
         item.eventDates = JSON.stringify(data.eventDates || []);
@@ -557,37 +567,35 @@ DIGITAL PROJECT REQUEST:
 - Description: ${data.projectDescription || 'Not provided'}
 - Existing site/app: ${data.hasExisting || 'Not specified'}
 - Existing URL: ${data.existingUrl || 'N/A'}
-- Pages/Screens: ${data.pageCount || 'Not specified'}
+- Current website: ${data.currentWebsite || 'None'}
+- What the business offers: ${data.businessOffer || 'Not provided'}
+- Target customers: ${data.targetCustomers || 'Not provided'}
 - Timeline: ${data.timeline || 'Not specified'}
 - Features needed: ${(data.features || []).join(', ') || 'None specified'}
-- Design direction: ${data.designDirection || 'Not specified'}
-- Reference sites: ${data.referenceSites || 'None'}
 - Budget: ${data.digitalBudget || 'Not disclosed'}
-- Ongoing support: ${data.ongoingSupport || 'Not specified'}
+- Preferred contact: ${data.preferredContact || 'Not specified'}${data.bestCallTime ? ` (best time: ${data.bestCallTime})` : ''}
 - Additional notes: ${data.digitalNotes || 'None'}
-
+${data.platform ? `- Platform: ${data.platform}\n` : ''}${data.pageCount ? `- Pages/Screens: ${data.pageCount}\n` : ''}${data.designDirection ? `- Design direction: ${data.designDirection}\n` : ''}${data.referenceSites ? `- Reference sites: ${data.referenceSites}\n` : ''}${data.ongoingSupport ? `- Ongoing support: ${data.ongoingSupport}\n` : ''}
 CONTACT:
 - Name: ${data.firstName} ${data.lastName}
 - Organization: ${data.organization || 'N/A'}
 - How they heard about us: ${data.howHeard || 'Not specified'}
 `;
-        promptContext = `You are the AI sales assistant for Atlanta Creative Exchange (ACE), a creative technology company based in Atlanta, Georgia.
+        promptContext = `You are the AI sales assistant for Atlanta Creative Exchange (ACE), a company in Atlanta, Georgia that builds websites, web apps and mobile apps on AWS for creatives and small businesses.
 
-A customer has submitted a digital project request. Provide a CONCISE analysis:
+A prospect submitted a project request. Write a short briefing for the owner to use on a discovery call. Use these sections in this order:
 
-1. **RECOMMENDED QUOTE** (lead with this) — Give a specific dollar range. One line for total, then 2-3 line items max.
+1. **RECOMMENDED APPROACH** (lead with this) — The build type and package direction (starter, growth or custom), and the single best next step (usually a discovery call, then a working demo built around their brand).
 
-2. **KEY QUESTIONS** (3-5 max) — The most important follow-up questions for this project.
+2. **KEY QUESTIONS** — 3 to 5 clarifying questions about their business, customers and goals.
 
-3. **QUICK NOTES** — One sentence on complexity and recommended approach.
+3. **QUICK NOTES** — One or two sentences on complexity and how the project could help their bottom line.
 
-Keep the entire response under 300 words. Be direct and actionable.
-
-${PRICING_GUIDE}
+Rules: keep the entire response under 300 words. Do not state any prices, dollar amounts or cost estimates. Be direct and actionable.
 
 ${eventSummary}
 
-Format your response clearly with headers and bullet points. Be specific with dollar amounts.`;
+Use headers and bullet points.`;
     } else {
         eventSummary = `
 EVENT DETAILS:
@@ -669,7 +677,127 @@ Format your response clearly with headers and bullet points. Be specific with do
 }
 
 // === OWNER EMAIL ===
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function digitalBuildType(data) {
+    const list = Array.isArray(data.digitalServices) ? data.digitalServices.filter(Boolean) : [];
+    return list.length ? list.join(', ') : 'App / website project';
+}
+
+async function sendDigitalOwnerEmail(quoteId, data, aiAnalysis) {
+    const e = escapeHtml;
+    const buildType = digitalBuildType(data);
+    const contactPref = data.preferredContact
+        ? `${data.preferredContact}${data.bestCallTime ? ` (best time: ${data.bestCallTime})` : ''}`
+        : 'Not specified';
+    const row = (label, value) =>
+        `<tr><td style="color:#a0a0a0;padding:6px 12px 6px 0;vertical-align:top;">${label}:</td><td>${e(value || 'Not provided')}</td></tr>`;
+
+    const htmlBody = `
+<html>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #111; color: #f0f0f0; padding: 32px;">
+<div style="max-width: 560px; margin: 0 auto; background: #1e1e1e; border-radius: 12px; padding: 36px; border: 1px solid #333;">
+<h1 style="color: #7b2ff7; margin-bottom: 4px; font-size: 22px; text-align: center;">New Project Request</h1>
+<p style="color: #a0a0a0; margin-bottom: 28px; font-size: 14px; text-align: center;">${e(buildType)}</p>
+<table style="width: 100%; color: #f0f0f0; margin-bottom: 24px; text-align: left; font-size: 14px;">
+${row('Client', `${data.firstName || ''} ${data.lastName || ''}`.trim())}
+${row('Email', data.email)}
+${row('Phone', data.phone)}
+${row('Business', data.organization)}
+${row('Current website', data.currentWebsite)}
+${row('Build type', buildType)}
+${row('What they offer', data.businessOffer)}
+${row('Target customers', data.targetCustomers)}
+${row('Project', data.projectDescription)}
+${row('Features', (data.features || []).join(', '))}
+${row('Existing site/app', data.hasExisting === 'Yes' ? `Yes${data.existingUrl ? ` - ${data.existingUrl}` : ''}` : data.hasExisting)}
+${row('Timeline', data.timeline)}
+${row('Budget', data.digitalBudget)}
+${row('Preferred contact', contactPref)}
+${row('Notes', data.digitalNotes)}
+${row('How they heard', data.howHeard)}
+</table>
+${aiAnalysis ? `<div style="background:#262626;border-radius:8px;padding:16px;margin-bottom:24px;font-size:13px;white-space:pre-wrap;">${e(aiAnalysis)}</div>` : ''}
+<div style="text-align:center;"><a href="http://localhost:3000/quotes/${e(quoteId)}" style="display: inline-block; padding: 12px 30px; border: 2px solid #7b2ff7; color: #fff; text-decoration: none; border-radius: 999px; font-weight: 600; font-size: 14px;">View Full Details in Admin Portal</a></div>
+<p style="color: #a0a0a0; margin-top: 28px; font-size: 12px; text-align: center;">Atlanta Creative Exchange</p>
+</div>
+</body>
+</html>`;
+
+    await ses.send(new SendEmailCommand({
+        Source: FROM_EMAIL,
+        ReplyToAddresses: [REPLY_TO_EMAIL],
+        Destination: { ToAddresses: [OWNER_EMAIL] },
+        Message: {
+            Subject: { Data: `[ACE Project] ${buildType} — ${data.firstName} ${data.lastName}` },
+            Body: { Html: { Data: htmlBody } }
+        }
+    }));
+}
+
+async function sendDigitalCustomerConfirmation(data) {
+    const e = escapeHtml;
+    const line = (label, value) => value
+        ? `<p style="color: #555; font-size: 14px; margin: 4px 0;"><strong>${label}:</strong> ${e(value)}</p>`
+        : '';
+    const contactPref = data.preferredContact
+        ? `${data.preferredContact}${data.bestCallTime ? `, ${data.bestCallTime}` : ''}`
+        : '';
+
+    const htmlBody = `
+<html>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8f8f8; color: #222; padding: 32px;">
+<div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 36px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);">
+
+<img src="https://atlantacreativeexchange.com/Resources/Final%20Drafts-03.png" alt="Atlanta Creative Exchange" style="height: 48px; width: auto; max-width: 200px; margin-bottom: 24px;">
+
+<h1 style="font-size: 24px; color: #111; margin-bottom: 8px;">Thanks, ${e(data.firstName)}!</h1>
+<p style="color: #555; font-size: 16px; line-height: 1.6;">We received your project request. Next, I'll reach out to learn about your business, what you offer and who you want to reach. After that you'll see a working demo built around your brand, before you commit to anything.</p>
+
+<div style="background: #f0f0f0; border-radius: 8px; padding: 20px; margin: 24px 0;">
+<h3 style="font-size: 14px; color: #333; margin-bottom: 12px;">Here's what you submitted:</h3>
+${line('What you want to build', (data.digitalServices || []).join(', ') || 'Not specified')}
+${line('Your business', data.businessOffer)}
+${line('Who you want to reach', data.targetCustomers)}
+${line('Project', data.projectDescription)}
+${line('Features', (data.features || []).join(', '))}
+${line('Current website', data.currentWebsite)}
+${line('Timeline', data.timeline)}
+${line('Preferred contact', contactPref)}
+</div>
+
+<p style="color: #555; font-size: 16px; line-height: 1.6; margin-top: 24px;">If you have questions in the meantime, reply to this email or reach us at <a href="mailto:info@atlantacreativeexchange.com" style="color: #7b2ff7;">info@atlantacreativeexchange.com</a>.</p>
+
+<p style="color: #555; font-size: 16px; margin-top: 24px;">— Danny Wilson, Atlanta Creative Exchange</p>
+
+<hr style="border: none; border-top: 1px solid #eee; margin: 32px 0;">
+<p style="color: #999; font-size: 12px; text-align: center;">Atlanta Creative Exchange | Atlanta, Georgia<br><a href="https://atlantacreativeexchange.com" style="color: #7b2ff7;">atlantacreativeexchange.com</a></p>
+</div>
+</body>
+</html>`;
+
+    await ses.send(new SendEmailCommand({
+        Source: FROM_EMAIL,
+        ReplyToAddresses: [REPLY_TO_EMAIL],
+        Destination: { ToAddresses: [data.email] },
+        Message: {
+            Subject: { Data: `We received your project request` },
+            Body: { Html: { Data: htmlBody } }
+        }
+    }));
+}
+
 async function sendOwnerEmail(quoteId, data, aiAnalysis) {
+    if (data.serviceType === 'digital') {
+        return sendDigitalOwnerEmail(quoteId, data, aiAnalysis);
+    }
     const firstDate = (data.eventDates && data.eventDates[0]) ? data.eventDates[0].date : 'TBD';
     const isDigital = data.serviceType === 'digital';
     const serviceLabel = isDigital
@@ -711,6 +839,9 @@ ${!isDigital ? `<tr><td style="color:#a0a0a0;padding:6px 0;">Date:</td><td>${fir
 
 // === CUSTOMER CONFIRMATION EMAIL ===
 async function sendCustomerConfirmation(data) {
+    if (data.serviceType === 'digital') {
+        return sendDigitalCustomerConfirmation(data);
+    }
     const htmlBody = `
 <html>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8f8f8; color: #222; padding: 32px;">
@@ -779,7 +910,9 @@ async function sendSmsNotification(data) {
         ? `Digital: ${(data.digitalServices || []).join(', ')}`
         : `Event: ${data.eventType || 'Unknown'}`;
 
-    const message = `New ACE Quote! ${data.firstName} ${data.lastName} - ${serviceLabel}. Budget: ${data.budget || data.digitalBudget || 'N/A'}. Check admin portal.`;
+    const message = isDigital
+        ? `New ACE project request! ${data.firstName} ${data.lastName} - ${digitalBuildType(data)}. Budget: ${data.digitalBudget || 'N/A'}. Check admin portal.`
+        : `New ACE Quote! ${data.firstName} ${data.lastName} - ${serviceLabel}. Budget: ${data.budget || data.digitalBudget || 'N/A'}. Check admin portal.`;
 
     try {
         await sms.send(new SendTextMessageCommand({
