@@ -3334,3 +3334,36 @@ section { background: transparent !important; }
     }
     .hero-split-inner { margin-left: auto; margin-right: auto; }
 }
+
+/* --- Free demo form (FEAT-002): gradient-outline pill buttons, 44px controls, conditional fields --- */
+.quote-form [hidden] { display: none !important; }
+.quote-form .btn,
+.quote-success .btn {
+    min-height: 48px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: linear-gradient(#0e0e0e, #0e0e0e) padding-box, linear-gradient(100deg, #00b4d8, #7b2ff7 55%, #e91e8c) border-box;
+    color: #fff;
+    box-shadow: none;
+    animation: none !important;
+}
+.quote-form .btn:hover,
+.quote-success .btn:hover {
+    background: linear-gradient(#1a1426, #1a1426) padding-box, linear-gradient(100deg, #00b4d8, #7b2ff7 55%, #e91e8c) border-box;
+    box-shadow: 0 10px 30px rgba(123, 47, 247, 0.3);
+    color: #fff;
+}
+.quote-form input:not([type="checkbox"]),
+.quote-form select { min-height: 48px; }
+.quote-form textarea { min-height: 96px; font-size: 1rem; }
+.quote-form input,
+.quote-form select,
+.quote-form textarea { font-size: 1rem; }
+.quote-form .checkbox-label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 0; padding: 4px 0; }
+.quote-form .checkbox-label input[type="checkbox"] { width: 22px; height: 22px; min-width: 22px; flex: none; }
+.quote-form .btn-back { min-height: 44px; padding: 8px 16px; }
+.quote-form .form-note { font-style: normal; }
+@media (max-width: 480px) {
+    .quote-form .form-row { grid-template-columns: 1fr; gap: 0; }
+    .quote-form .checkbox-group { grid-template-columns: 1fr; }
+}

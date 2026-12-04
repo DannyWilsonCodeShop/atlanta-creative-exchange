@@ -1,228 +1,188 @@
-<!-- Request a Quote Modal — include via JS injection on all pages -->
+<!-- Free Demo request modal: include via JS injection on all pages -->
 <div class="quote-overlay" id="quoteOverlay"></div>
 <div class="quote-modal" id="quoteModal" role="dialog" aria-labelledby="quoteTitle" aria-modal="true">
     <button class="quote-close" id="quoteClose" aria-label="Close quote form">&times;</button>
     <div class="quote-modal-inner">
         <div class="quote-header">
             <h2 id="quoteTitle">Request a Free Demo</h2>
-            <p class="quote-subtitle">Tell us what you want to build and we'll reach out with a free demo and a plan — no obligation — within 24 hours.</p>
+            <p class="quote-subtitle">Tell us about your website or app idea. You get a working demo built around your brand before you commit to anything, and we reach out within 24 hours.</p>
         </div>
 
         <form class="quote-form" id="quoteForm" novalidate>
-            <!-- Honeypot — hidden from humans, bots fill it -->
+            <!-- Honeypot: hidden from humans, bots fill it -->
             <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">
                 <input type="text" name="honeypot" tabindex="-1" autocomplete="off">
             </div>
-            <!-- Progress indicator (digital path) -->
+            <!-- Progress indicator -->
             <div class="quote-progress" id="digitalProgress">
-                <div class="progress-step active" data-step="d1"><span>1</span> Project</div>
-                <div class="progress-step" data-step="d2"><span>2</span> Details</div>
+                <div class="progress-step active" data-step="d1"><span>1</span> Your idea</div>
+                <div class="progress-step" data-step="d2"><span>2</span> The build</div>
                 <div class="progress-step" data-step="d3"><span>3</span> Contact</div>
             </div>
 
-
-            <!-- ============ DIGITAL PATH ============ -->
-
-            <!-- Digital Step 1: Project Type -->
+            <!-- Step 1: Your idea -->
             <div class="quote-step active" id="stepD1">
-                <h3>Project Overview</h3>
+                <h3>Tell us about your idea</h3>
 
                 <div class="form-group">
-                    <label>What do you need? *</label>
-                    <div class="checkbox-group">
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Mobile App"> Mobile App</label>
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Web App"> Web Application</label>
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="MVP / Prototype"> MVP / Prototype (startup)</label>
+                    <label id="q-services-label">What do you want built? *</label>
+                    <div class="checkbox-group" role="group" aria-labelledby="q-services-label">
                         <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Website"> Website</label>
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="E-Commerce"> E-Commerce Store</label>
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Cloud / Backend (AWS)"> Cloud / Backend (AWS)</label>
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="AI-Enhanced Feature"> AI-Enhanced Feature</label>
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Branding"> Branding & Identity</label>
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Content Production / Editing"> Content Production / Editing</label>
-                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Other"> Other / Not Sure</label>
+                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Web app"> Web app</label>
+                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Mobile app"> Mobile app</label>
+                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Online store or booking"> Online store or booking</label>
+                        <label class="checkbox-label"><input type="checkbox" name="digitalServices" value="Not sure yet"> Not sure yet</label>
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label for="q-platform">Which platform(s)?</label>
-                    <select id="q-platform" name="platform">
-                        <option value="">Select</option>
-                        <option value="Web only">Web only</option>
-                        <option value="iOS only">iOS only</option>
-                        <option value="Android only">Android only</option>
-                        <option value="iOS + Android">iOS + Android</option>
-                        <option value="Web + Mobile">Web + Mobile</option>
-                        <option value="Not sure - need guidance">Not sure — need guidance</option>
-                    </select>
+                    <label for="q-current-website">Your current website (optional)</label>
+                    <input type="url" id="q-current-website" name="currentWebsite" placeholder="https://yoursite.com" autocomplete="url">
                 </div>
 
                 <div class="form-group">
-                    <label for="q-project-description">Describe your project *</label>
-                    <textarea id="q-project-description" name="projectDescription" rows="4" placeholder="What are you trying to build or achieve? Who is your audience? What problem does it solve?" required></textarea>
+                    <label for="q-business-offer">What does your business offer? *</label>
+                    <textarea id="q-business-offer" name="businessOffer" rows="3" placeholder="The products or services you sell" required></textarea>
                 </div>
 
                 <div class="form-group">
-                    <label for="q-has-existing">Do you have an existing site/app?</label>
-                    <select id="q-has-existing" name="hasExisting">
-                        <option value="">Select</option>
-                        <option value="No - starting from scratch">No — starting from scratch</option>
-                        <option value="Yes - needs redesign">Yes — needs a redesign</option>
-                        <option value="Yes - needs new features">Yes — needs new features added</option>
-                        <option value="Yes - needs rebuild">Yes — needs a full rebuild</option>
-                    </select>
+                    <label for="q-target-customers">Who are your customers? *</label>
+                    <textarea id="q-target-customers" name="targetCustomers" rows="3" placeholder="Who buys from you or books you today" required></textarea>
                 </div>
 
                 <div class="form-group">
-                    <label for="q-existing-url">Current website URL (if applicable)</label>
-                    <input type="url" id="q-existing-url" name="existingUrl" placeholder="https://yoursite.com">
+                    <label for="q-project-description">What problem should it solve, or what should it do? *</label>
+                    <textarea id="q-project-description" name="projectDescription" rows="4" placeholder="Describe the idea in your own words" required></textarea>
                 </div>
 
                 <div class="step-nav">
                     <div></div>
-                    <button type="button" class="btn btn-primary step-next" data-next="d2">Next: Project Details</button>
+                    <button type="button" class="btn btn-primary step-next" data-next="d2">Next: The build</button>
                 </div>
             </div>
 
-            <!-- Digital Step 2: Specifics -->
+            <!-- Step 2: The build -->
             <div class="quote-step" id="stepD2">
-                <h3>Project Details</h3>
-
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="q-page-count">Estimated number of pages/screens</label>
-                        <select id="q-page-count" name="pageCount">
-                            <option value="">Select</option>
-                            <option value="1 (landing page)">1 (landing page)</option>
-                            <option value="2-5 pages">2–5 pages</option>
-                            <option value="6-10 pages">6–10 pages</option>
-                            <option value="10+ pages">10+ pages</option>
-                            <option value="Not sure">Not sure yet</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="q-timeline">Desired timeline</label>
-                        <select id="q-timeline" name="timeline">
-                            <option value="">Select</option>
-                            <option value="ASAP (rush)">ASAP (rush +25%)</option>
-                            <option value="2-4 weeks">2–4 weeks</option>
-                            <option value="1-2 months">1–2 months</option>
-                            <option value="2-3 months">2–3 months</option>
-                            <option value="Flexible">Flexible / no rush</option>
-                        </select>
-                    </div>
-                </div>
+                <h3>Shape the build</h3>
 
                 <div class="form-group">
-                    <label>Key features needed</label>
-                    <div class="checkbox-group">
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="User accounts/login"> User accounts / login</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="Payment processing"> Payment processing</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="Booking/scheduling"> Booking / scheduling</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="CMS (content management)"> CMS (edit your own content)</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="Social media integration"> Social media integration</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="Email/newsletter"> Email / newsletter signup</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="Gallery/portfolio"> Gallery / portfolio</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="Blog"> Blog</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="Analytics"> Analytics / tracking</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="API integrations"> API / third-party integrations</label>
+                    <label id="q-features-label">Which features do you expect?</label>
+                    <div class="checkbox-group" role="group" aria-labelledby="q-features-label">
+                        <label class="checkbox-label"><input type="checkbox" name="features" value="Accounts / login"> Accounts / login</label>
+                        <label class="checkbox-label"><input type="checkbox" name="features" value="Payments"> Payments</label>
+                        <label class="checkbox-label"><input type="checkbox" name="features" value="Bookings / quotes"> Bookings / quotes</label>
                         <label class="checkbox-label"><input type="checkbox" name="features" value="Admin dashboard"> Admin dashboard</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="Push/real-time notifications"> Push / real-time notifications</label>
-                        <label class="checkbox-label"><input type="checkbox" name="features" value="AI features"> AI features (chat, search, generation)</label>
+                        <label class="checkbox-label"><input type="checkbox" name="features" value="Email / SMS notifications"> Email / SMS notifications</label>
+                        <label class="checkbox-label"><input type="checkbox" name="features" value="Analytics tracking"> Analytics tracking</label>
+                        <label class="checkbox-label"><input type="checkbox" name="features" value="Integrations"> Integrations</label>
+                        <label class="checkbox-label"><input type="checkbox" name="features" value="Not sure"> Not sure</label>
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label for="q-design-direction">Design direction</label>
-                    <select id="q-design-direction" name="designDirection">
+                    <label for="q-has-existing">Do you already have a site or app?</label>
+                    <select id="q-has-existing" name="hasExisting">
                         <option value="">Select</option>
-                        <option value="Need full design">Need full design from scratch</option>
-                        <option value="Have brand guidelines">Have brand guidelines to follow</option>
-                        <option value="Have mockups/wireframes">Have mockups or wireframes ready</option>
-                        <option value="Match existing brand">Match existing brand/site style</option>
-                        <option value="Not sure - need guidance">Not sure — need guidance</option>
+                        <option value="Yes">Yes</option>
+                        <option value="No">No</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="existingUrlGroup" hidden>
+                    <label for="q-existing-url">Link to it</label>
+                    <input type="url" id="q-existing-url" name="existingUrl" placeholder="https://yoursite.com">
+                </div>
+
+                <div class="form-group">
+                    <label for="q-timeline">When do you want to launch?</label>
+                    <select id="q-timeline" name="timeline">
+                        <option value="">Select</option>
+                        <option value="As soon as possible">As soon as possible</option>
+                        <option value="Within 1 month">Within 1 month</option>
+                        <option value="1-3 months">1 to 3 months</option>
+                        <option value="3+ months">3 months or more</option>
+                        <option value="Flexible">Flexible</option>
                     </select>
                 </div>
 
                 <div class="form-group">
-                    <label for="q-reference-sites">Reference sites you like (optional)</label>
-                    <input type="text" id="q-reference-sites" name="referenceSites" placeholder="Links to sites/apps with a vibe you like">
-                </div>
-
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="q-digital-budget">Budget range</label>
-                        <select id="q-digital-budget" name="digitalBudget">
-                            <option value="">Prefer not to say</option>
-                            <option value="Under $1000">Under $1,000</option>
-                            <option value="$1000 - $3000">$1,000 – $3,000</option>
-                            <option value="$3000 - $5000">$3,000 – $5,000</option>
-                            <option value="$5000 - $10000">$5,000 – $10,000</option>
-                            <option value="$10000 - $25000">$10,000 – $25,000</option>
-                            <option value="$25000+">$25,000+</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="q-ongoing-support">Ongoing support needed?</label>
-                        <select id="q-ongoing-support" name="ongoingSupport">
-                            <option value="">Select</option>
-                            <option value="No - just build it">No — just build it and hand it off</option>
-                            <option value="Maybe - occasional updates">Maybe — occasional updates</option>
-                            <option value="Yes - monthly maintenance">Yes — monthly maintenance</option>
-                            <option value="Yes - full management">Yes — full ongoing management</option>
-                        </select>
-                    </div>
+                    <label for="q-digital-budget">What budget are you working with?</label>
+                    <select id="q-digital-budget" name="digitalBudget">
+                        <option value="">Select</option>
+                        <option value="Not sure yet, show me packages">Not sure yet, show me packages</option>
+                        <option value="Keep it lean">Keep it lean</option>
+                        <option value="Mid-range">Mid-range</option>
+                        <option value="Full custom build">Full custom build</option>
+                        <option value="Prefer not to say">Prefer not to say</option>
+                    </select>
+                    <span class="form-note">We have packages that fit most budgets.</span>
                 </div>
 
                 <div class="form-group">
                     <label for="q-digital-notes">Anything else we should know?</label>
-                    <textarea id="q-digital-notes" name="digitalNotes" rows="3" placeholder="Special requirements, integrations, inspiration, concerns..."></textarea>
+                    <textarea id="q-digital-notes" name="digitalNotes" rows="3" placeholder="Examples you like, deadlines, concerns"></textarea>
                 </div>
 
                 <div class="step-nav">
                     <button type="button" class="btn btn-outline step-prev" data-prev="d1">&larr; Back</button>
-                    <button type="button" class="btn btn-primary step-next" data-next="d3">Next: Contact Info</button>
+                    <button type="button" class="btn btn-primary step-next" data-next="d3">Next: Contact</button>
                 </div>
             </div>
 
-            <!-- Digital Step 3: Contact (shared with event step 4) -->
+            <!-- Step 3: Contact -->
             <div class="quote-step" id="stepD3">
-                <h3>Contact Information</h3>
+                <h3>How do we reach you?</h3>
 
                 <div class="form-row">
                     <div class="form-group">
-                        <label for="q-d-first-name">First Name *</label>
-                        <input type="text" id="q-d-first-name" name="dFirstName" required>
+                        <label for="q-d-first-name">First name *</label>
+                        <input type="text" id="q-d-first-name" name="dFirstName" autocomplete="given-name" required>
                     </div>
                     <div class="form-group">
-                        <label for="q-d-last-name">Last Name *</label>
-                        <input type="text" id="q-d-last-name" name="dLastName" required>
+                        <label for="q-d-last-name">Last name *</label>
+                        <input type="text" id="q-d-last-name" name="dLastName" autocomplete="family-name" required>
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group">
                         <label for="q-d-email">Email *</label>
-                        <input type="email" id="q-d-email" name="dEmail" required>
+                        <input type="email" id="q-d-email" name="dEmail" autocomplete="email" required>
                     </div>
                     <div class="form-group">
                         <label for="q-d-phone">Phone *</label>
-                        <input type="tel" id="q-d-phone" name="dPhone" required>
+                        <input type="tel" id="q-d-phone" name="dPhone" autocomplete="tel" required>
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label for="q-d-org">Organization / Company (if applicable)</label>
-                    <input type="text" id="q-d-org" name="dOrganization" placeholder="Your business or organization name">
+                    <label for="q-d-org">Business name (optional)</label>
+                    <input type="text" id="q-d-org" name="dOrganization" autocomplete="organization">
+                </div>
+
+                <div class="form-group">
+                    <label for="q-preferred-contact">How should we reach you first? *</label>
+                    <select id="q-preferred-contact" name="preferredContact" required>
+                        <option value="">Select</option>
+                        <option value="Phone call">Phone call</option>
+                        <option value="Text">Text</option>
+                        <option value="Email">Email</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="bestCallTimeGroup" hidden>
+                    <label for="q-best-call-time">Best time to reach you</label>
+                    <input type="text" id="q-best-call-time" name="bestCallTime" placeholder="Weekdays after 3pm Eastern">
                 </div>
 
                 <div class="form-group">
                     <label for="q-d-how-heard">How did you hear about us?</label>
                     <select id="q-d-how-heard" name="dHowHeard">
                         <option value="">Select</option>
+                        <option value="Google">Google search</option>
                         <option value="Facebook">Facebook</option>
-                        <option value="Google">Google Search</option>
-                        <option value="Referral">Friend / Referral</option>
-                        <option value="Creative Rest Event">Creative Rest Event</option>
+                        <option value="Instagram">Instagram</option>
+                        <option value="Referral">Friend or referral</option>
                         <option value="Other">Other</option>
                     </select>
                 </div>
@@ -230,17 +190,15 @@
                 <div class="form-group">
                     <label class="checkbox-label terms-check">
                         <input type="checkbox" id="q-d-terms" name="dTermsAgreed" required>
-                        I agree to be contacted regarding this project quote.
+                        I agree to be contacted about this project.
                     </label>
                 </div>
 
                 <div class="step-nav step-nav-final">
-                    <button type="button" class="btn-back step-prev" data-prev="d2">&larr; Back to Project Details</button>
+                    <button type="button" class="btn-back step-prev" data-prev="d2">&larr; Back</button>
                     <button type="submit" class="btn btn-primary btn-full" id="digitalSubmit">Request my free demo</button>
                 </div>
             </div>
-
-            <!-- ============ SHARED SUCCESS/ERROR ============ -->
 
             <!-- Success state -->
             <div class="quote-success" id="quoteSuccess" style="display:none;">
@@ -250,8 +208,8 @@
                         <polyline points="22 4 12 14.01 9 11.01"/>
                     </svg>
                 </div>
-                <h3>Free Demo Requested!</h3>
-                <p>Thanks for reaching out. A member of our team will get back to you within 24 hours with your free demo, a plan, and any follow-up questions.</p>
+                <h3>Free demo requested</h3>
+                <p>Thanks for reaching out. We will contact you within 24 hours, the way you asked, to talk through your idea and start your demo.</p>
                 <p class="success-note">A confirmation has been sent to your email.</p>
                 <button type="button" class="btn btn-primary" id="quoteSuccessClose">Close</button>
             </div>

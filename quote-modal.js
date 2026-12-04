@@ -89,7 +89,8 @@
         let valid = true;
 
         required.forEach(field => {
-            if (!field.value || !field.value.trim()) {
+            const empty = field.type === 'checkbox' ? !field.checked : (!field.value || !field.value.trim());
+            if (empty) {
                 field.style.borderColor = 'var(--color-magenta)';
                 valid = false;
             } else {
@@ -112,6 +113,18 @@
 
         return valid;
     }
+
+    // Conditional fields
+    function toggleGroup(groupId, show) {
+        const group = document.getElementById(groupId);
+        if (group) group.hidden = !show;
+    }
+    form.querySelector('[name="hasExisting"]').addEventListener('change', (e) => {
+        toggleGroup('existingUrlGroup', e.target.value === 'Yes');
+    });
+    form.querySelector('[name="preferredContact"]').addEventListener('change', (e) => {
+        toggleGroup('bestCallTimeGroup', e.target.value === 'Phone call' || e.target.value === 'Text');
+    });
 
     // Next buttons
     document.querySelectorAll('.step-next').forEach(btn => {
@@ -140,27 +153,32 @@
 
         if (!validateStep('d3')) return;
 
+        const val = (n) => (form.querySelector('[name="' + n + '"]')?.value || '').trim();
+        const checked = (n) => Array.from(form.querySelectorAll('[name="' + n + '"]:checked')).map(c => c.value);
+        const hasExisting = val('hasExisting');
+        const preferredContact = val('preferredContact');
+
         const formData = {
                 serviceType: 'digital',
-                digitalServices: Array.from(form.querySelectorAll('[name="digitalServices"]:checked')).map(c => c.value),
-                platform: form.querySelector('[name="platform"]')?.value || '',
-                projectDescription: form.querySelector('[name="projectDescription"]').value,
-                hasExisting: form.querySelector('[name="hasExisting"]').value || '',
-                existingUrl: form.querySelector('[name="existingUrl"]').value || '',
-                pageCount: form.querySelector('[name="pageCount"]').value || '',
-                timeline: form.querySelector('[name="timeline"]').value || '',
-                features: Array.from(form.querySelectorAll('[name="features"]:checked')).map(c => c.value),
-                designDirection: form.querySelector('[name="designDirection"]').value || '',
-                referenceSites: form.querySelector('[name="referenceSites"]').value || '',
-                digitalBudget: form.querySelector('[name="digitalBudget"]').value || '',
-                ongoingSupport: form.querySelector('[name="ongoingSupport"]').value || '',
-                digitalNotes: form.querySelector('[name="digitalNotes"]').value || '',
-                firstName: form.querySelector('[name="dFirstName"]').value,
-                lastName: form.querySelector('[name="dLastName"]').value,
-                email: form.querySelector('[name="dEmail"]').value,
-                phone: form.querySelector('[name="dPhone"]').value,
-                organization: form.querySelector('[name="dOrganization"]').value || '',
-                howHeard: form.querySelector('[name="dHowHeard"]').value || '',
+                firstName: val('dFirstName'),
+                lastName: val('dLastName'),
+                email: val('dEmail'),
+                phone: val('dPhone'),
+                organization: val('dOrganization'),
+                currentWebsite: val('currentWebsite'),
+                digitalServices: checked('digitalServices'),
+                businessOffer: val('businessOffer'),
+                targetCustomers: val('targetCustomers'),
+                projectDescription: val('projectDescription'),
+                features: checked('features'),
+                hasExisting: hasExisting,
+                existingUrl: hasExisting === 'Yes' ? val('existingUrl') : '',
+                timeline: val('timeline'),
+                digitalBudget: val('digitalBudget'),
+                howHeard: val('dHowHeard'),
+                preferredContact: preferredContact,
+                bestCallTime: (preferredContact === 'Phone call' || preferredContact === 'Text') ? val('bestCallTime') : '',
+                digitalNotes: val('digitalNotes'),
                 submittedAt: new Date().toISOString(),
                 source: window.location.pathname,
                 honeypot: form.querySelector('[name="honeypot"]')?.value || '',
