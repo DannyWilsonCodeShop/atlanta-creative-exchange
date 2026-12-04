@@ -7,9 +7,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Services | Atlanta Creative Exchange</title>
     <meta name="description" content="Web and mobile app development, AWS cloud architecture, MVP builds for startups, and AI-enhanced products — a cloud-native development studio in Atlanta.">
-    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="favicon.png">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png">
+    <link rel="stylesheet" href="/styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -18,7 +18,7 @@
     <header class="header">
         <nav class="nav container">
             <a href="index.html" class="logo">
-                <img src="Resources/Final Drafts-03.png" alt="Atlanta Creative Exchange logo">
+                <img src="/Resources/Final Drafts-03.png" alt="Atlanta Creative Exchange logo">
             </a>
             <ul class="nav-links">
                 <li><a href="services-creative.html" class="active">Services</a></li>
@@ -39,7 +39,7 @@
         <!-- Page Hero -->
         <section class="page-hero">
             <div class="page-hero-bg">
-                <img src="Resources/Images/pexels-cottonbro-3584993.jpg" alt="Development workspace" loading="lazy">
+                <img src="/Resources/Images/pexels-cottonbro-3584993.jpg" alt="Development workspace" loading="lazy">
             </div>
             <div class="page-hero-overlay"></div>
             <div class="page-hero-content container">
@@ -172,40 +172,40 @@
                 <p class="section-subtitle">Production apps built end to end — architecture, development, deployment, and support — across the industries we know best.</p>
                 <div class="industry-grid">
                     <div class="industry-card">
-                        <img src="Resources/Images/industries/business-dev.jpg" alt="Business and startups" loading="lazy">
+                        <img src="/Resources/Images/industries/business-dev.jpg" alt="Business and startups" loading="lazy">
                         <div class="industry-overlay"></div>
                         <span class="industry-label">Business &amp; Startups</span>
                     </div>
                     <div class="industry-card">
-                        <img src="Resources/Images/industries/small-business.jpg" alt="Small business" loading="lazy">
+                        <img src="/Resources/Images/industries/small-business.jpg" alt="Small business" loading="lazy">
                         <div class="industry-overlay"></div>
                         <span class="industry-label">Small Business</span>
                     </div>
                     <div class="industry-card">
-                        <img src="Resources/Images/industries/education.jpg" alt="Education" loading="lazy">
+                        <img src="/Resources/Images/industries/education.jpg" alt="Education" loading="lazy">
                         <div class="industry-overlay"></div>
                         <span class="industry-label">Education</span>
                     </div>
                     <div class="industry-card">
-                        <img src="Resources/Images/industries/music.jpg" alt="Music and entertainment — live stage" loading="lazy">
+                        <img src="/Resources/Images/industries/music.jpg" alt="Music and entertainment — live stage" loading="lazy">
                         <div class="industry-overlay"></div>
                         <span class="industry-label">Music &amp; Entertainment</span>
                     </div>
                     <div class="industry-card">
-                        <img src="Resources/Images/biz-team.jpg" alt="Corporate office team working together" loading="lazy">
+                        <img src="/Resources/Images/biz-team.jpg" alt="Corporate office team working together" loading="lazy">
                         <div class="industry-overlay"></div>
                         <span class="industry-label">Corporate Office Support Apps</span>
                     </div>
                     <div class="industry-card">
-                        <img src="Resources/Images/industries/family.jpg" alt="Family and community" loading="lazy">
+                        <img src="/Resources/Images/industries/family.jpg" alt="Family and community" loading="lazy">
                         <div class="industry-overlay"></div>
                         <span class="industry-label">Family &amp; Community</span>
                     </div>
                 </div>
                 <div class="proof-certs">
                     <span class="proof-certs-label">AWS Certified</span>
-                    <img src="Resources/portfolio/aws-cloud-practitioner.png" alt="AWS Certified Cloud Practitioner" loading="lazy">
-                    <img src="Resources/portfolio/aws-developer-associate.png" alt="AWS Certified Developer – Associate" loading="lazy">
+                    <img src="/Resources/portfolio/aws-cloud-practitioner.png" alt="AWS Certified Cloud Practitioner" loading="lazy">
+                    <img src="/Resources/portfolio/aws-developer-associate.png" alt="AWS Certified Developer – Associate" loading="lazy">
                 </div>
             </div>
         </section>
@@ -242,7 +242,7 @@
 
         <!-- Parallax break -->
         <section class="image-break parallax" data-speed="0.3">
-            <img src="Resources/Images/pexels-caleb-oquendo-4669619.jpg" alt="Developer at work" loading="lazy">
+            <img src="/Resources/Images/pexels-caleb-oquendo-4669619.jpg" alt="Developer at work" loading="lazy">
             <div class="image-break-overlay"></div>
             <div class="image-break-text">
                 <p>Your idea. Our build. The world's audience.</p>
@@ -267,7 +267,7 @@
     <footer class="footer">
         <div class="container">
             <div class="footer-content">
-                <img src="Resources/Invert-01.png" alt="Atlanta Creative Exchange" class="footer-logo">
+                <img src="/Resources/Invert-01.png" alt="Atlanta Creative Exchange" class="footer-logo">
                 <p>&copy; 2026 Atlanta Creative Exchange. All rights reserved.</p>
             </div>
         </div>
@@ -338,12 +338,12 @@
 
     <!-- Quote Modal System -->
     <script>
-        fetch('quote-modal.html')
+        fetch('/quote-modal.html')
             .then(r => r.text())
             .then(html => {
                 document.body.insertAdjacentHTML('beforeend', html);
                 const s = document.createElement('script');
-                s.src = 'quote-modal.js';
+                s.src = '/quote-modal.js';
                 document.body.appendChild(s);
             });
     </script>

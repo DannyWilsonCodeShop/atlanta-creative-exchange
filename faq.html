@@ -7,9 +7,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Pricing & FAQ | Atlanta Creative Exchange</title>
     <meta name="description" content="Project-based pricing for web and mobile app development, websites, and cloud builds — plus event service rates. Rough ranges to help you plan; exact quotes within 24 hours.">
-    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="favicon.png">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png">
+    <link rel="stylesheet" href="/styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -18,7 +18,7 @@
     <header class="header">
         <nav class="nav container">
             <a href="index.html" class="logo">
-                <img src="Resources/Final Drafts-03.png" alt="Atlanta Creative Exchange logo">
+                <img src="/Resources/Final Drafts-03.png" alt="Atlanta Creative Exchange logo">
             </a>
             <ul class="nav-links">
                 <li><a href="index.html#services">Services</a></li>
@@ -187,7 +187,7 @@
     <footer class="footer">
         <div class="container">
             <div class="footer-content">
-                <img src="Resources/Invert-01.png" alt="Atlanta Creative Exchange" class="footer-logo">
+                <img src="/Resources/Invert-01.png" alt="Atlanta Creative Exchange" class="footer-logo">
                 <p>&copy; 2026 Atlanta Creative Exchange. All rights reserved.</p>
             </div>
         </div>
@@ -234,12 +234,12 @@
 
     <!-- Quote Modal System -->
     <script>
-        fetch('quote-modal.html')
+        fetch('/quote-modal.html')
             .then(r => r.text())
             .then(html => {
                 document.body.insertAdjacentHTML('beforeend', html);
                 const s = document.createElement('script');
-                s.src = 'quote-modal.js';
+                s.src = '/quote-modal.js';
                 document.body.appendChild(s);
             });
     </script>
