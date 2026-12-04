@@ -14,7 +14,7 @@ import { PinpointSMSVoiceV2Client, SendTextMessageCommand } from '@aws-sdk/clien
 import { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminAddUserToGroupCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
 import { randomUUID, createHmac, timingSafeEqual } from 'crypto';
-import { ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { ScanCommand, UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
 
 /**
  * STRIPE INTEGRATION (TEST MODE) — dependency-free design.
@@ -231,6 +231,8 @@ const sms = new PinpointSMSVoiceV2Client({ region: REGION });
 const bedrock = new BedrockRuntimeClient({ region: REGION });
 const cognito = new CognitoIdentityProviderClient({ region: REGION });
 
+const ADMIN_BASE_URL = 'https://admin.atlantacreativeexchange.com';
+const SITE_BASE_URL = 'https://atlantacreativeexchange.com';
 const OWNER_PHONE = process.env.OWNER_PHONE || '+14048037330';
 const ORIGINATION_NUMBER = '+18552432682';
 const USER_POOL_ID = process.env.USER_POOL_ID || 'us-east-1_tWSqSwGLe';
@@ -355,6 +357,13 @@ export const handler = async (event) => {
             return await handleNotify(body, headers);
         }
 
+        // Route: /send-quote (admin "Send quote to client"). Routed BEFORE spam
+        // protection because the body carries no firstName/lastName (the filter
+        // would silently drop it). Not an open relay: handleSendQuote only sends
+        // for an existing stored quote id, and only to that quote's stored email.
+        if (path.includes('/send-quote')) {
+            return await handleSendQuote(body, headers);
+        }
         // --- Spam protection ---
         // Reject if name contains no spaces (real names have first + last)
         // Reject if name is too long or contains no vowels
@@ -380,10 +389,6 @@ export const handler = async (event) => {
             return await handleCreateUser(body, headers);
         }
 
-        // Route: /send-quote (generate and email branded quote to customer)
-        if (path.includes('/send-quote')) {
-            return await handleSendQuote(body, headers);
-        }
 
         // Route: /quote (default)
         const quoteId = randomUUID();
@@ -725,7 +730,7 @@ ${row('Notes', data.digitalNotes)}
 ${row('How they heard', data.howHeard)}
 </table>
 ${aiAnalysis ? `<div style="background:#262626;border-radius:8px;padding:16px;margin-bottom:24px;font-size:13px;white-space:pre-wrap;">${e(aiAnalysis)}</div>` : ''}
-<div style="text-align:center;"><a href="http://localhost:3000/quotes/${e(quoteId)}" style="display: inline-block; padding: 12px 30px; border: 2px solid #7b2ff7; color: #fff; text-decoration: none; border-radius: 999px; font-weight: 600; font-size: 14px;">View Full Details in Admin Portal</a></div>
+<div style="text-align:center;"><a href="${ADMIN_BASE_URL}/quotes/${e(quoteId)}" style="display: inline-block; padding: 12px 30px; border: 2px solid #7b2ff7; color: #fff; text-decoration: none; border-radius: 999px; font-weight: 600; font-size: 14px;">View Full Details in Admin Portal</a></div>
 <p style="color: #a0a0a0; margin-top: 28px; font-size: 12px; text-align: center;">Atlanta Creative Exchange</p>
 </div>
 </body>
@@ -819,7 +824,7 @@ ${!isDigital ? `<tr><td style="color:#a0a0a0;padding:6px 0;">Date:</td><td>${fir
 <tr><td style="color:#a0a0a0;padding:6px 0;">Budget:</td><td>${data.budget || data.digitalBudget || 'Not disclosed'}</td></tr>
 </table>
 
-<a href="http://localhost:3000/quotes/${quoteId}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #00b4d8, #7b2ff7, #e91e8c); color: #fff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">View Full Details in Admin Portal</a>
+<a href="${ADMIN_BASE_URL}/quotes/${escapeHtml(quoteId)}" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #00b4d8, #7b2ff7, #e91e8c); color: #fff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">View Full Details in Admin Portal</a>
 
 <p style="color: #a0a0a0; margin-top: 28px; font-size: 12px;">Atlanta Creative Exchange — Quote System</p>
 </div>
@@ -985,16 +990,118 @@ async function handleCreateUser(data, headers) {
     }
 }
 
+// Project-shaped quote email for app/website (digital) quotes. Project facts
+// come from the stored quote; scope, approach, amount, terms and notes are what
+// the owner typed in the admin form. Every value is HTML-escaped. No prices are
+// shown unless the owner entered an amount.
+function buildDigitalQuoteHtml(stored, input) {
+    const e = escapeHtml;
+    const para = (text) => e(text).replace(/\r?\n/g, '<br>');
+    const amount = Number(input.amount);
+    const hasAmount = Number.isFinite(amount) && amount > 0;
+    const features = Array.isArray(stored.features) ? stored.features.filter(Boolean).join(', ') : '';
+    const summaryRow = (label, value) => value
+        ? `<tr><td style="padding:6px 12px 6px 0;color:#888;vertical-align:top;width:140px;">${label}</td><td style="padding:6px 0;color:#222;">${e(value)}</td></tr>`
+        : '';
+    const section = (title, text) => text
+        ? `<div style="margin:0 0 24px;"><h3 style="margin:0 0 6px;font-size:15px;color:#111;">${title}</h3><p style="margin:0;font-size:14px;color:#444;line-height:1.6;">${para(text)}</p></div>`
+        : '';
+    const amountBlock = hasAmount
+        ? `<div style="margin:0 0 24px;"><h3 style="margin:0 0 6px;font-size:15px;color:#111;">Investment</h3><p style="margin:0;font-size:18px;font-weight:700;color:#111;">$${e(amount.toLocaleString('en-US'))}</p>${input.paymentTerms ? `<p style="margin:6px 0 0;font-size:14px;color:#444;line-height:1.6;">${para(input.paymentTerms)}</p>` : ''}</div>`
+        : '';
+    return `<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f8f8f8;">
+<div style="max-width:620px;margin:0 auto;background:#fff;padding:36px 40px;">
+<img src="${SITE_BASE_URL}/Resources/optimized/logo-email.png" alt="Atlanta Creative Exchange" style="height:48px;width:auto;max-width:220px;margin-bottom:24px;">
+<h1 style="font-size:22px;color:#111;margin:0 0 8px;">Your project plan, ${e(stored.firstName || 'there')}</h1>
+<p style="font-size:15px;color:#555;line-height:1.6;margin:0 0 24px;">Thanks for telling us about your project. Here is what we heard and what we suggest.</p>
+<div style="background:#f4f4f6;border-radius:8px;padding:16px 20px;margin:0 0 24px;">
+<h3 style="margin:0 0 8px;font-size:14px;color:#333;">Your project</h3>
+<table style="width:100%;font-size:14px;border-collapse:collapse;">
+${summaryRow('What to build', digitalBuildType(stored))}
+${summaryRow('Business', stored.organization)}
+${summaryRow('What you want built', stored.projectDescription)}
+${summaryRow('Features', features)}
+${summaryRow('Timeline', stored.timeline)}
+</table>
+</div>
+${section('Scope', input.scopeSummary)}
+${section('Recommended approach', input.recommendation)}
+${amountBlock}
+${section('Notes', input.notes)}
+<div style="background:#f0f0f0;border-radius:8px;padding:20px;margin:8px 0 24px;text-align:center;">
+<p style="margin:0 0 12px;font-size:15px;color:#222;"><strong>Next step:</strong> book a 30 minute call so we can go over this together.</p>
+<a href="${SITE_BASE_URL}/book.html" style="display:inline-block;padding:12px 30px;background:#7b2ff7;color:#fff;text-decoration:none;border-radius:999px;font-weight:600;font-size:14px;">Book a 30 minute call</a>
+</div>
+<p style="font-size:14px;color:#555;line-height:1.6;">Questions? Reply to this email or write to <a href="mailto:info@atlantacreativeexchange.com" style="color:#7b2ff7;">info@atlantacreativeexchange.com</a>.</p>
+<p style="font-size:14px;color:#555;">— Danny Wilson, Atlanta Creative Exchange</p>
+<hr style="border:none;border-top:1px solid #eee;margin:28px 0;">
+<p style="color:#999;font-size:12px;text-align:center;">Atlanta Creative Exchange | Atlanta, Georgia<br><a href="${SITE_BASE_URL}" style="color:#7b2ff7;">atlantacreativeexchange.com</a></p>
+</div>
+</body>
+</html>`;
+}
+async function sendDigitalQuoteToClient(stored, input, headers, fail) {
+    if (!input.scopeSummary && !input.recommendation) {
+        return fail(400, 'Add a scope summary or a recommended approach before sending.');
+    }
+    const html = buildDigitalQuoteHtml(stored, input);
+    try {
+        await ses.send(new SendEmailCommand({
+            Source: FROM_EMAIL,
+            ReplyToAddresses: [REPLY_TO_EMAIL],
+            Destination: { ToAddresses: [stored.email] },
+            Message: {
+                Subject: { Data: 'Your project plan from Atlanta Creative Exchange' },
+                Body: { Html: { Data: html } }
+            }
+        }));
+    } catch (err) {
+        console.error('Send digital quote error:', err);
+        return fail(502, 'The email could not be sent. Nothing was sent to the client.');
+    }
+    try {
+        await ses.send(new SendEmailCommand({
+            Source: FROM_EMAIL,
+            Destination: { ToAddresses: [OWNER_EMAIL] },
+            Message: {
+                Subject: { Data: `[ACE] Project plan sent to ${stored.firstName || ''} ${stored.lastName || ''}`.trim() },
+                Body: { Html: { Data: `<p>Project plan sent to ${escapeHtml(stored.email)}.</p>` } }
+            }
+        }));
+    } catch (ownerErr) {
+        console.error('Send quote owner copy failed:', ownerErr);
+    }
+    return { statusCode: 200, headers, body: JSON.stringify({ success: true, sent: true, message: `Quote emailed to ${stored.email}` }) };
+}
 // === SEND QUOTE (Generate branded quote and email to customer) ===
 async function handleSendQuote(data, headers) {
-    const { quoteId, clientName, clientEmail, eventType, eventDates, services, venueName,
+    const fail = (statusCode, error) => ({ statusCode, headers, body: JSON.stringify({ success: false, sent: false, error }) });
+    const { quoteId } = data || {};
+    if (!quoteId || typeof quoteId !== 'string') return fail(400, 'Missing quote id');
+    // Only send for a quote that exists, and only to the email stored on it.
+    let stored;
+    try {
+        const res = await docClient.send(new GetCommand({ TableName: AMPLIFY_QUOTE_TABLE, Key: { id: quoteId } }));
+        stored = res && res.Item;
+    } catch (err) {
+        console.error('Send quote lookup error:', err);
+        return fail(502, 'Could not look up the quote. Nothing was sent.');
+    }
+    if (!stored) return fail(404, 'Quote not found. Nothing was sent.');
+    if (!stored.email) return fail(422, 'This quote has no email address. Nothing was sent.');
+    if (stored.serviceType === 'digital') {
+        return sendDigitalQuoteToClient(stored, data, headers, fail);
+    }
+    const clientEmail = stored.email;
+    const { clientName, eventType, eventDates, services, venueName,
             roomSize, lineItems, subtotal, discount, discountReason, total,
             depositRequired, notes, validUntil } = data;
-
-    if (!clientEmail || !lineItems || !total) {
-        return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing required fields' }) };
+    if (!lineItems || !total) {
+        return fail(400, 'Missing required fields');
     }
-
     const dateDisplay = (eventDates || []).map((d, i) => 
         `<tr><td style="padding:4px 0;color:#a0a0a0;">Day ${i+1}</td><td style="padding:4px 0;">${d.date || ''} (${d.startTime || ''} – ${d.endTime || ''})</td></tr>`
     ).join('');
@@ -1102,24 +1209,28 @@ async function handleSendQuote(data, headers) {
             }
         }));
 
-        // Also notify owner
-        await ses.send(new SendEmailCommand({
-            Source: FROM_EMAIL,
-            Destination: { ToAddresses: [OWNER_EMAIL] },
-            Message: {
-                Subject: { Data: `[ACE] Quote sent to ${clientName} — $${total?.toLocaleString()}` },
-                Body: { Html: { Data: `<p>Quote sent to <strong>${clientName}</strong> (${clientEmail}) for <strong>$${total?.toLocaleString()}</strong>.</p><p>Event: ${eventType} at ${venueName}</p>` } }
-            }
-        }));
+        // Also notify owner (the client already has the quote, so a failure here is not fatal)
+        try {
+            await ses.send(new SendEmailCommand({
+                Source: FROM_EMAIL,
+                Destination: { ToAddresses: [OWNER_EMAIL] },
+                Message: {
+                    Subject: { Data: `[ACE] Quote sent to ${clientName} — $${total?.toLocaleString()}` },
+                    Body: { Html: { Data: `<p>Quote sent to <strong>${clientName}</strong> (${clientEmail}) for <strong>$${total?.toLocaleString()}</strong>.</p><p>Event: ${eventType} at ${venueName}</p>` } }
+                }
+            }));
+        } catch (ownerErr) {
+            console.error('Send quote owner copy failed:', ownerErr);
+        }
 
         return {
             statusCode: 200,
             headers,
-            body: JSON.stringify({ success: true, message: `Quote emailed to ${clientEmail}` }),
+            body: JSON.stringify({ success: true, sent: true, message: `Quote emailed to ${clientEmail}` }),
         };
     } catch (err) {
         console.error('Send quote error:', err);
-        return { statusCode: 500, headers, body: JSON.stringify({ error: err.message || 'Failed to send quote' }) };
+        return fail(502, 'The email could not be sent. Nothing was sent to the client.');
     }
 }
 
@@ -2223,4 +2334,5 @@ export {
     reconcileInstallmentPaid,
     backReconcilePaidInstallments,
     __setDocClientForTests,
+    buildDigitalQuoteHtml,
 };

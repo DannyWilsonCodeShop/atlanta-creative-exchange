@@ -43,6 +43,7 @@ export const InvokeModelCommand = StubCommand;
 export const ScanCommand = StubCommand;
 export const UpdateCommand = StubCommand;
 export const PutCommand = StubCommand;
+export const GetCommand = StubCommand;
 
 // lib-dynamodb DocumentClient surface.
 export const DynamoDBDocumentClient = {
