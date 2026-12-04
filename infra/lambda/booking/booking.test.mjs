@@ -94,6 +94,46 @@ test('normalizeConfig rejects bad windows and clamps openDays', () => {
   assert.equal(normalizeConfig({ weekly: {}, openDays: 14 }).openDays, 14);
 });
 
+const ALLDAYS = { weekly: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [{ start: '09:00', end: '10:00' }]])) };
+const firstNextDay = (iso8601) => openSlots({ template: ALLDAYS, now: Date.parse(iso8601), days: 7, noticeMode: 'nextDay' });
+test('nextDay notice: Monday 11pm and Monday 8am both exclude Monday and include Tuesday', () => {
+  for (const now of ['2025-06-03T03:00:00Z' /* Mon 23:00 EDT */, '2025-06-02T12:00:00Z' /* Mon 08:00 EDT */]) {
+    const s = firstNextDay(now).map((x) => x.start);
+    assert.equal(s[0], '2025-06-03T13:00:00Z'); // Tue 09:00 EDT
+    assert.ok(s.every((x) => etParts(Date.parse(x)).d !== 2));
+    assert.equal(s.length, 7); // Tue..Mon
+  }
+});
+test('nextDay notice uses Eastern calendar days across DST changes and month ends', () => {
+  // Sat 03-08 23:30 EST: next day is the 23-hour day Sun 03-09 (09:00 EDT = 13:00Z)
+  assert.equal(firstNextDay('2025-03-09T04:30:00Z')[0].start, '2025-03-09T13:00:00Z');
+  // Sun 03-09 00:30 EST: the day itself is excluded, first is Mon 03-10 09:00 EDT
+  assert.equal(firstNextDay('2025-03-09T05:30:00Z')[0].start, '2025-03-10T13:00:00Z');
+  // Sat 11-01 23:30 EDT: next day is the 25-hour day Sun 11-02 (09:00 EST = 14:00Z)
+  assert.equal(firstNextDay('2025-11-02T03:30:00Z')[0].start, '2025-11-02T14:00:00Z');
+  // Sun 11-02 23:30 EST: first is Mon 11-03 09:00 EST
+  assert.equal(firstNextDay('2025-11-03T04:30:00Z')[0].start, '2025-11-03T14:00:00Z');
+  // Mon 06-30 10:00 EDT -> Tue 07-01
+  assert.equal(firstNextDay('2025-06-30T14:00:00Z')[0].start, '2025-07-01T13:00:00Z');
+});
+test('normalizeConfig: unset -> nextDay; stored numeric notice (minNoticeMin or legacy minNoticeHours) stays hours', () => {
+  assert.equal(normalizeConfig({ weekly: {} }).noticeMode, 'nextDay');
+  assert.deepEqual(normalizeConfig({ weekly: {}, minNoticeMin: 180 }), { weekly: {}, openDays: 7, noticeMode: 'hours', minNoticeMin: 180 });
+  assert.deepEqual(normalizeConfig({ weekly: {}, minNoticeHours: 4 }), { weekly: {}, openDays: 7, noticeMode: 'hours', minNoticeMin: 240 });
+  assert.equal(normalizeConfig({ weekly: {}, noticeMode: 'nextDay', minNoticeMin: 180 }).noticeMode, 'nextDay');
+});
+test('public slots: default config hides today; legacy hours config still offers same-day slots', async () => {
+  const run = async (cfg) => {
+    const store = createStore({ client: fakeDb(), C, table: 'T' });
+    if (cfg) await store.putConfig(cfg);
+    const h = createHandler({ store, notifier: {}, now: () => Date.parse('2025-06-04T14:00:00Z') /* Wed 10:00 EDT */ });
+    const r = await h({ rawPath: '/booking/slots', requestContext: { http: { method: 'GET' } } });
+    return JSON.parse(r.body).slots.map((s) => s.start);
+  };
+  const wed = { weekly: { 3: [{ start: '12:00', end: '13:00' }], 4: [{ start: '12:00', end: '13:00' }] }, openDays: 7 };
+  assert.deepEqual(await run(wed), ['2025-06-05T16:00:00Z', '2025-06-11T16:00:00Z']); // Thu, then next Wed; today excluded
+  assert.deepEqual((await run({ ...wed, minNoticeMin: 60 }))[0], '2025-06-04T16:00:00Z'); // legacy: Wed same-day kept
+});
 // ---------------------------------- store: double booking ----------------------------------
 const mk = (start, id) => ({ id, start, end: iso(Date.parse(start) + 1800000), name: 'A', email: 'a@b.co', phone: '4045551212', note: '' });
 test('store.reserve: a second booking of the same slot or an overlapping one is rejected, a 35-minute-later one is allowed', async () => {

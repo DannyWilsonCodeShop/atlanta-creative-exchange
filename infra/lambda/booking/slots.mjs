@@ -49,10 +49,18 @@ export function cellsFor(startMs) {
  * blockedSlots: Set of UTC ISO starts; blockedDays: Set of 'YYYY-MM-DD' (Eastern).
  * lockedCells: Set of ISO 5-minute cells already taken by bookings.
  */
-export function candidateSlots({ template, now = Date.now(), days = 7, minNoticeMin = 120,
+export function candidateSlots({ template, now = Date.now(), days = 7, minNoticeMin = 120, noticeMode = 'hours',
   extras = [], blockedSlots = new Set(), blockedDays = new Set(), lockedCells = new Set() }) {
   const today = etParts(now);
-  const cutoff = now + minNoticeMin * MIN;
+  // 'nextDay': no same-day bookings; slots open at 00:00 Eastern tomorrow (calendar day, not +24h).
+  // 'hours': now + minNoticeMin.
+  const nextDay = noticeMode === 'nextDay';
+  const first = nextDay ? 1 : 0;
+  const dayStart = (n) => { // 00:00 Eastern, n calendar days after today (Date.UTC normalises month overflow)
+    const dt = new Date(Date.UTC(today.y, today.m - 1, today.d + n));
+    return zonedToUtc(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate(), 0, 0);
+  };
+  const cutoff = nextDay ? dayStart(1) : now + minNoticeMin * MIN;
   const byStart = new Map();
   const add = (ms, dayKey) => {
     const start = iso(ms);
@@ -62,7 +70,7 @@ export function candidateSlots({ template, now = Date.now(), days = 7, minNotice
     else if (blockedSlots.has(start) || blockedDays.has(dayKey)) status = 'blocked';
     byStart.set(start, { start, end: iso(ms + CALL_MIN * MIN), status });
   };
-  for (let i = 0; i < days; i++) {
+  for (let i = first; i < first + days; i++) {
     const dt = new Date(Date.UTC(today.y, today.m - 1, today.d + i));
     const y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate(), wd = dt.getUTCDay();
     const key = dateKey({ y, m, d });
@@ -74,7 +82,7 @@ export function candidateSlots({ template, now = Date.now(), days = 7, minNotice
       }
     }
   }
-  const horizonEnd = zonedToUtc(today.y, today.m, today.d + days, 0, 0) ?? now + days * 86400000;
+  const horizonEnd = dayStart(first + days) ?? now + (first + days) * 86400000;
   for (const s of extras) {
     const ms = Date.parse(s);
     if (!Number.isNaN(ms) && ms < horizonEnd) add(ms, dateKey(etParts(ms)));
@@ -90,7 +98,8 @@ export const DEFAULT_TEMPLATE = {
     '5': [{ start: '10:00', end: '14:00' }],
   },
   openDays: 7,
-  minNoticeMin: 120,
+  noticeMode: 'nextDay',
+  minNoticeMin: 120, // used only when noticeMode is 'hours'
 };
 
 /** Validate and normalise an owner-supplied config. Throws Error(message) on bad input. */
@@ -107,8 +116,12 @@ export function normalizeConfig(c) {
     if (clean.length) weekly[String(wd)] = clean;
   }
   const openDays = Number(c?.openDays) === 14 ? 14 : 7;
-  const minNoticeMin = Math.min(Math.max(parseInt(c?.minNoticeMin ?? 120, 10) || 0, 0), 7 * 24 * 60);
-  return { weekly, openDays, minNoticeMin };
+  // Backward compatible: a stored config without noticeMode keeps its numeric notice (minNoticeMin, or
+  // legacy minNoticeHours) as 'hours'. Only a config with no notice value at all gets the 'nextDay' default.
+  const legacy = c?.minNoticeMin ?? (c?.minNoticeHours != null ? Number(c.minNoticeHours) * 60 : undefined);
+  const noticeMode = c?.noticeMode === 'hours' || c?.noticeMode === 'nextDay' ? c.noticeMode : legacy === undefined ? 'nextDay' : 'hours';
+  const minNoticeMin = Math.min(Math.max(parseInt(legacy ?? 120, 10) || 0, 0), 7 * 24 * 60);
+  return { weekly, openDays, noticeMode, minNoticeMin };
 }
 
 export function labelET(startIso) {

@@ -43,8 +43,8 @@ export function createHandler(deps) {
 
   async function slotsFor(cfg, days, t) {
     const [blocks, extras, cells] = await Promise.all([store.listBlocks(), store.listExtras(),
-      store.lockedCells(iso(t - 40 * MIN), iso(t + (days + 1) * 86400000))]);
-    return candidateSlots({ template: cfg, now: t, days, minNoticeMin: cfg.minNoticeMin, extras, blockedSlots: blocks.slots, blockedDays: blocks.days, lockedCells: cells });
+      store.lockedCells(iso(t - 40 * MIN), iso(t + (days + 2) * 86400000))]);
+    return candidateSlots({ template: cfg, now: t, days, minNoticeMin: cfg.minNoticeMin, noticeMode: cfg.noticeMode, extras, blockedSlots: blocks.slots, blockedDays: blocks.days, lockedCells: cells });
   }
 
   async function reserve(body, ip, origin) {

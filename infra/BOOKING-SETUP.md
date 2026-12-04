@@ -23,7 +23,7 @@ If your Workspace org blocks service account key creation (org policy "Disable s
 
 ## Behavior notes
 
-- Slots are every 35 minutes inside each weekly window (30-minute call + 5-minute buffer); a call must end by the window end. Minimum notice defaults to 2 hours (editable in admin).
+- Slots are every 35 minutes inside each weekly window (30-minute call + 5-minute buffer); a call must end by the window end. Minimum notice defaults to **Next day**: no same-day bookings, and the earliest slot is 00:00 Eastern on the next calendar day (DST-safe). In admin you can switch to **Hours of notice** with a number; saved configs that only have a numeric notice (`minNoticeMin`, or legacy `minNoticeHours`) keep working as hours. The booking page shows the next 7 (or 14) days starting from that first day.
 - Each booking locks 35 minutes in 5-minute cells with one DynamoDB transaction, so overlapping or duplicate bookings fail atomically.
 - Google event: title "Atlanta Creative Exchange: App Planning Call", prospect added as attendee, `sendUpdates=all`. Cancel deletes the event with `sendUpdates=all`.
 - Rate limit: 5 booking attempts per IP per hour. Honeypot field `honeypot` silently drops bots.
