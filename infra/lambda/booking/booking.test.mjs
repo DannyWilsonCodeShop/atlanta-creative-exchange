@@ -7,6 +7,7 @@ import { createStore } from './store.mjs';
 import { createHandler } from './index.mjs';
 import { createNotifier, buildRaw, buildIcs } from './notify.mjs';
 import { createMeeting, googleToken, eventBody } from './meeting.mjs';
+import { createScheduler } from './reminder.mjs';
 
 // ---------- in-memory DynamoDB emulating the commands the store uses ----------
 class Cmd { constructor(i) { this.input = i; this.kind = new.target.name; } }
@@ -159,12 +160,12 @@ test('store.reserve: parallel attempts produce exactly one winner', async () => 
 });
 
 // ---------------------------------- handler ----------------------------------
-function setup({ now = Date.parse('2025-06-02T13:00:00Z'), meeting } = {}) {
+function setup({ now = Date.parse('2025-06-02T13:00:00Z'), meeting, scheduler } = {}) {
   const db = fakeDb(); const store = createStore({ client: db, C, table: 'T' });
   const sent = { emails: [], sms: [] };
   class Raw { constructor(i) { this.i = i; } } class Txt { constructor(i) { this.i = i; } }
   const notifier = createNotifier({ ses: { send: async (c) => { sent.emails.push(c.i); } }, sms: { send: async (c) => { sent.sms.push(c.i); } }, SendRawEmailCommand: Raw, SendTextMessageCommand: Txt });
-  const h = createHandler({ store, notifier, now: () => now, meeting: meeting || { create: async () => ({ provider: 'phone' }), cancel: async () => false } });
+  const h = createHandler({ store, notifier, scheduler, now: () => now, meeting: meeting || { create: async () => ({ provider: 'phone' }), cancel: async () => false } });
   const call = async (method, path, body, extra = {}) => { const r = await h({ rawPath: path, requestContext: { http: { method, sourceIp: extra.ip || '1.1.1.1' }, ...(extra.rc || {}) }, body: body && JSON.stringify(body), headers: { origin: 'https://atlantacreativeexchange.com' } }); return { ...r, json: JSON.parse(r.body) }; };
   return { db, store, sent, call };
 }
@@ -290,4 +291,90 @@ test('regression: GET /booking/slots on an empty table returns 200 (Query withou
   const r = await s.call('GET', '/booking/slots');
   assert.equal(r.statusCode, 200);
   assert.ok(r.json.timezone && r.json.durationMin && Array.isArray(r.json.slots));
+});
+// ---------------------------------- 1-hour reminder ----------------------------------
+function fakeScheduler(env = { REMINDER_SCHEDULER_ROLE_ARN: 'arn:aws:iam::1:role/ACE-BookingReminderSchedulerRole' }) {
+  const calls = [];
+  class Create { constructor(i) { this.i = i; this.kind = 'create'; } } class Del { constructor(i) { this.i = i; this.kind = 'delete'; } }
+  const scheduler = createScheduler({ client: { send: async (c) => { calls.push(c); } }, CreateScheduleCommand: Create, DeleteScheduleCommand: Del, env });
+  return { scheduler, calls };
+}
+const fakeNotifier = (sent) => createNotifier({ ses: { send: async (c) => { sent.emails.push(c.i); } }, sms: { send: async (c) => { sent.sms.push(c.i); } },
+  SendRawEmailCommand: class { constructor(i) { this.i = i; } }, SendTextMessageCommand: class { constructor(i) { this.i = i; } } });
+test('event reminders: owner gets 60-minute popup and email, defaults off', () => {
+  const r = eventBody(mk('2025-06-04T14:00:00Z', '1')).reminders;
+  assert.equal(r.useDefault, false);
+  assert.deepEqual(r.overrides, [{ method: 'popup', minutes: 60 }, { method: 'email', minutes: 60 }]);
+});
+test('book creates a one-time schedule 1 hour before the call; cancel deletes it', async () => {
+  const { scheduler, calls } = fakeScheduler();
+  const s = setup({ scheduler });
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  await s.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'));
+  assert.equal(calls.length, 1);
+  const i = calls[0].i;
+  assert.equal(calls[0].kind, 'create');
+  assert.equal(i.GroupName, 'ace-booking-reminders');
+  assert.equal(i.ScheduleExpression, 'at(2025-06-04T13:00:00)');
+  assert.equal(i.ScheduleExpressionTimezone, 'UTC');
+  assert.equal(i.ActionAfterCompletion, 'DELETE');
+  assert.equal(i.Target.Arn, 'arn:aws:lambda:us-east-1:463470937777:function:ACE-BookingHandler');
+  assert.equal(i.Target.RoleArn, 'arn:aws:iam::1:role/ACE-BookingReminderSchedulerRole');
+  const b = (await s.call('GET', '/booking/admin/bookings', null, { rc: OWNER })).json.bookings[0];
+  assert.deepEqual(JSON.parse(i.Target.Input), { action: 'reminder', bookingId: b.id, start: b.start });
+  await s.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].kind, 'delete');
+  assert.deepEqual(calls[1].i, { Name: i.Name, GroupName: 'ace-booking-reminders' });
+});
+test('no schedule when the call starts less than 1 hour from now; exactly 1 hour is scheduled', async () => {
+  const { scheduler, calls } = fakeScheduler();
+  const s = setup({ scheduler, now: Date.parse('2025-06-04T13:40:00Z') });
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  assert.equal((await s.call('POST', '/booking/reserve', good('2025-06-04T14:35:00Z'))).statusCode, 200);
+  assert.equal(calls.length, 0);
+  const s2 = setup({ scheduler, now: Date.parse('2025-06-04T13:00:00Z') });
+  await s2.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  await s2.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'));
+  assert.equal(calls.length, 1);
+});
+test('schedule failure does not fail the booking', async () => {
+  const scheduler = createScheduler({ client: { send: async () => { throw new Error('denied'); } }, CreateScheduleCommand: class { }, DeleteScheduleCommand: class { }, env: { REMINDER_SCHEDULER_ROLE_ARN: 'r' } });
+  const s = setup({ scheduler });
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  assert.equal((await s.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'))).statusCode, 200);
+  assert.equal(s.sent.emails.length, 2);
+});
+test('reminder handler: sends prospect email and owner SMS; skips cancelled and missing bookings', async () => {
+  const s = setup();
+  await s.call('PUT', '/booking/admin/config', WED_CFG, { rc: OWNER });
+  await s.call('POST', '/booking/reserve', good('2025-06-04T14:00:00Z'));
+  const b = (await s.call('GET', '/booking/admin/bookings', null, { rc: OWNER })).json.bookings[0];
+  const sent = { emails: [], sms: [] };
+  const h = createHandler({ store: s.store, notifier: fakeNotifier(sent), now: () => Date.parse('2025-06-04T13:00:00Z') });
+  assert.deepEqual(await h({ action: 'reminder', bookingId: b.id, start: b.start }), { sent: true });
+  assert.equal(sent.emails.length, 1); assert.equal(sent.emails[0].Destinations[0], 'pat@example.com');
+  assert.equal(sent.sms.length, 1); assert.equal(sent.sms[0].DestinationPhoneNumber, '+14048037330');
+  await s.call('POST', '/booking/admin/cancel', { start: b.start, id: b.id }, { rc: OWNER });
+  assert.deepEqual(await h({ action: 'reminder', bookingId: b.id, start: b.start }), { skipped: true });
+  assert.deepEqual(await h({ action: 'reminder', bookingId: 'nope', start: b.start }), { skipped: true });
+  assert.equal(sent.emails.length, 1); assert.equal(sent.sms.length, 1);
+});
+test('reminder email: escapes guest input, shows Eastern time, Meet link or phone note, reschedule line, logo', async () => {
+  const sent = { emails: [], sms: [] };
+  const n = fakeNotifier(sent);
+  const body = (i) => Buffer.from(/Content-Transfer-Encoding: base64\r\n\r\n([^-]+)/.exec(Buffer.from(i.RawMessage.Data).toString())[1].replace(/\s/g, ''), 'base64').toString();
+  const b = { ...mk('2025-06-04T14:00:00Z', 'r1'), name: '<script>x</script>', phone: '404-555-1212' };
+  await n.reminder({ ...b, meetLink: 'https://meet.google.com/abc-defg-hij' });
+  await n.reminder(b);
+  const [meet, phone] = sent.emails.map(body);
+  for (const h of [meet, phone]) {
+    assert.ok(!h.includes('<script>')); assert.ok(h.includes('&lt;script&gt;'));
+    assert.ok(h.includes('Eastern Time')); assert.ok(h.includes('10:00'));
+    assert.ok(h.includes('info@atlantacreativeexchange.com')); assert.ok(h.includes('logo-email.png'));
+  }
+  assert.ok(meet.includes('https://meet.google.com/abc-defg-hij'));
+  assert.ok(phone.includes('will call you at 404-555-1212'));
+  assert.ok(!sent.emails.some((i) => /text\/calendar/.test(Buffer.from(i.RawMessage.Data).toString())));
+  assert.equal(sent.sms.length, 2);
 });

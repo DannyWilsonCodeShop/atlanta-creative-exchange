@@ -28,3 +28,6 @@ If your Workspace org blocks service account key creation (org policy "Disable s
 - Google event: title "Atlanta Creative Exchange: App Planning Call", prospect added as attendee, `sendUpdates=all`. Cancel deletes the event with `sendUpdates=all`.
 - Rate limit: 5 booking attempts per IP per hour. Honeypot field `honeypot` silently drops bots.
 - Booking page link: `https://atlantacreativeexchange.com/book.html`.
+
+## 1-hour reminders
+Booking creates a one-time EventBridge Scheduler schedule (group `ace-booking-reminders`, name `ace-rem-<bookingId>`) that invokes the Lambda 1 hour before the call with `{action:"reminder",bookingId,start}`. It emails the prospect and texts the owner. Env vars: `REMINDER_SCHEDULER_ROLE_ARN` (role `ACE-BookingReminderSchedulerRole`, needs `lambda:InvokeFunction` on the handler), `REMINDER_SCHEDULE_GROUP` (default `ace-booking-reminders`), `REMINDER_TARGET_ARN` (default the ACE-BookingHandler ARN). The Lambda role needs `scheduler:CreateSchedule`, `scheduler:DeleteSchedule` and `iam:PassRole` on the scheduler role. `@aws-sdk/client-scheduler` is bundled in the nodejs20.x runtime.

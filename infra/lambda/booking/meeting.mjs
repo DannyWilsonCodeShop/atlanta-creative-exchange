@@ -46,7 +46,8 @@ export function eventBody(b) {
     end: { dateTime: b.end, timeZone: 'America/New_York' },
     attendees: [{ email: b.email, displayName: b.name }],
     conferenceData: { createRequest: { requestId: `ace-${b.id}`, conferenceSolutionKey: { type: 'hangoutsMeet' } } },
-    reminders: { useDefault: true },
+    // Owner is reminded 1 hour before; Google does not let the organizer set guests' reminders.
+    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 60 }, { method: 'email', minutes: 60 }] },
   };
 }
 

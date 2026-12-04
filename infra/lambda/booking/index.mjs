@@ -14,6 +14,7 @@ import { candidateSlots, openSlots, cellsFor, iso, CALL_MIN, DEFAULT_TEMPLATE, n
 import { createStore, loadSdk, SlotTakenError } from './store.mjs';
 import { createMeeting, cancelMeeting } from './meeting.mjs';
 import { createNotifier } from './notify.mjs';
+import { createScheduler } from './reminder.mjs';
 
 const ORIGINS = ['https://atlantacreativeexchange.com', 'https://www.atlantacreativeexchange.com', 'https://admin.atlantacreativeexchange.com'];
 const RATE_LIMIT_PER_HOUR = 5;
@@ -37,7 +38,7 @@ function adminClaims(event) {
 }
 
 export function createHandler(deps) {
-  const { store, notifier, now = () => Date.now(), meeting = { create: createMeeting, cancel: cancelMeeting } } = deps;
+  const { store, notifier, now = () => Date.now(), meeting = { create: createMeeting, cancel: cancelMeeting }, scheduler = null } = deps;
 
   async function config() { return normalizeConfig((await store.getConfig()) || DEFAULT_TEMPLATE); }
 
@@ -69,11 +70,21 @@ export function createHandler(deps) {
       try { await store.updateBooking(booking.start, booking.id, { provider: 'google', meetLink: m.meetLink, eventId: m.eventId, calendarId: m.calendarId }); }
       catch (e) { console.error('updateBooking failed:', e.message); }
     }
+    if (scheduler) await scheduler.create(booking, t);
     await notifier.confirmed(booking);
     return json(200, { success: true, booking: { start: booking.start, end: booking.end, timezone: TZ, meetLink: booking.meetLink || null } }, origin);
   }
 
+  // Fired by EventBridge Scheduler 1 hour before a call: { action: 'reminder', bookingId, start }.
+  // Does nothing if the booking is gone, cancelled, or already started.
+  async function sendReminder(event) {
+    const b = event.start && event.bookingId ? await store.getBooking(event.start, event.bookingId) : null;
+    if (!b || b.status === 'cancelled' || Date.parse(b.start) <= now()) return { skipped: true };
+    await notifier.reminder(b);
+    return { sent: true };
+  }
   return async function handler(event) {
+    if (event?.action === 'reminder') return sendReminder(event);
     const method = (event.requestContext?.http?.method || event.httpMethod || 'GET').toUpperCase();
     const path = event.rawPath || event.path || '';
     const origin = event.headers?.origin || event.headers?.Origin || '';
@@ -126,6 +137,7 @@ export function createHandler(deps) {
           if (!b) return json(404, { error: 'not_found' }, origin);
           const ok = await store.cancel(b.start, b.id, cellsFor(Date.parse(b.start)));
           if (!ok) return json(409, { error: 'already_cancelled' }, origin);
+          if (scheduler) await scheduler.remove(b);
           await meeting.cancel(b);
           await notifier.cancelled(b);
           return json(200, { success: true }, origin);
@@ -146,9 +158,12 @@ export async function handler(event) {
     const { client, C } = await loadSdk();
     const { SESClient, SendRawEmailCommand } = await import('@aws-sdk/client-ses');
     const { PinpointSMSVoiceV2Client, SendTextMessageCommand } = await import('@aws-sdk/client-pinpoint-sms-voice-v2');
+    // @aws-sdk/client-scheduler is bundled in the nodejs20.x Lambda runtime; no packaging needed.
+    const { SchedulerClient, CreateScheduleCommand, DeleteScheduleCommand } = await import('@aws-sdk/client-scheduler');
     const region = process.env.AWS_REGION || 'us-east-1';
     real = createHandler({
       store: createStore({ client, C, table: process.env.BOOKING_TABLE || 'ACE-Booking' }),
+      scheduler: createScheduler({ client: new SchedulerClient({ region }), CreateScheduleCommand, DeleteScheduleCommand }),
       notifier: createNotifier({ ses: new SESClient({ region }), sms: new PinpointSMSVoiceV2Client({ region }), SendRawEmailCommand, SendTextMessageCommand }),
     });
   }

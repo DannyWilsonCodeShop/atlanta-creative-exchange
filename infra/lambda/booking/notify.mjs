@@ -62,6 +62,17 @@ export function createNotifier({ ses, sms, SendRawEmailCommand, SendTextMessageC
       catch (e) { console.error('SMS failed:', e.message); }
       return { prospect, owner, sms: smsOk };
     },
+    /** Sent by the scheduler 1 hour before the call: branded email to the prospect, short SMS to the owner. */
+    async reminder(b) {
+      const when = labelET(b.start);
+      const prospect = await raw({ to: b.email, replyTo: 'info@atlantacreativeexchange.com', subject: 'Reminder: your call with Atlanta Creative Exchange is in 1 hour',
+        html: shell(`<h2 style="margin-top:0">Your call is in 1 hour, ${esc(b.name)}</h2><p><b>${esc(when)}</b> (Eastern Time), 30 minutes.</p><p>${b.meetLink ? `Join on Google Meet: <a href="${esc(b.meetLink)}">${esc(b.meetLink)}</a>` : `Danny will call you at ${esc(b.phone)}.`}</p><p>Need a different time? Reply to this email or write info@atlantacreativeexchange.com to reschedule.</p>`) });
+      let smsOk = false;
+      try { await sms.send(new SendTextMessageCommand({ DestinationPhoneNumber: OWNER_PHONE(), OriginationIdentity: ORIGINATION(),
+        MessageBody: `ACE call in 1 hour: ${b.name}, ${when}. ${b.meetLink ? 'Meet link in your calendar.' : `Phone ${b.phone}.`}` })); smsOk = true; }
+      catch (e) { console.error('SMS failed:', e.message); }
+      return { prospect, sms: smsOk };
+    },
     async cancelled(b) {
       const when = labelET(b.start);
       return raw({ to: b.email, replyTo: 'info@atlantacreativeexchange.com', subject: `Your call on ${when} was cancelled`, ics: b.provider === 'google' ? null : buildIcs(b, 'CANCEL'), method: 'CANCEL',
