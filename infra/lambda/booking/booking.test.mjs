@@ -33,6 +33,10 @@ function fakeDb() {
       case 'DeleteCommand': rows.delete(k(i.Key.pk, i.Key.sk)); return {};
       case 'UpdateCommand': return { Attributes: { hits: upd(i).hits } };
       case 'QueryCommand': {
+        // Real DynamoDB rejects names/values that the expression does not use.
+        for (const n of [...Object.keys(i.ExpressionAttributeNames || {}), ...Object.keys(i.ExpressionAttributeValues || {})]) {
+          if (!i.KeyConditionExpression.includes(n)) throw new Error(`${n} provided in ExpressionAttribute maps but unused in expressions`);
+        }
         const v = i.ExpressionAttributeValues; let items = [...rows.values()].filter((r) => r.pk === v[':pk']);
         if (v[':f']) items = items.filter((r) => r.sk >= v[':f']);
         if (v[':a']) items = items.filter((r) => r.sk >= v[':a'] && r.sk <= v[':b']);
@@ -279,4 +283,11 @@ test('ics and raw email are well formed', () => {
   assert.match(ics, /DTSTART:20250604T140000Z/); assert.match(ics, /DTEND:20250604T143000Z/); assert.match(ics, /METHOD:REQUEST/);
   const raw = buildRaw({ to: 'a@b.co', subject: 'Hi', html: '<p>x</p>', ics });
   assert.match(raw, /^From: Atlanta Creative Exchange <info@atlantacreativeexchange.com>/);
+});
+
+test('regression: GET /booking/slots on an empty table returns 200 (Query without a sort-key condition must not send unused #sk)', async () => {
+  const s = setup();
+  const r = await s.call('GET', '/booking/slots');
+  assert.equal(r.statusCode, 200);
+  assert.ok(r.json.timezone && r.json.durationMin && Array.isArray(r.json.slots));
 });

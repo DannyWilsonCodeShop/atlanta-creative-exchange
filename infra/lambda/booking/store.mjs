@@ -21,7 +21,7 @@ export function createStore({ client, C, table }) {
   const q = async (pk, extra = {}) => {
     const items = []; let ExclusiveStartKey;
     do {
-      const r = await client.send(new C.QueryCommand({ TableName: T, ExpressionAttributeNames: { '#pk': 'pk', '#sk': 'sk' },
+      const r = await client.send(new C.QueryCommand({ TableName: T, ExpressionAttributeNames: { '#pk': 'pk', ...(extra.cond ? { '#sk': 'sk' } : {}) },
         ExpressionAttributeValues: { ':pk': pk, ...(extra.values || {}) },
         KeyConditionExpression: '#pk = :pk' + (extra.cond ? ' AND ' + extra.cond : ''), ExclusiveStartKey }));
       items.push(...(r.Items || [])); ExclusiveStartKey = r.LastEvaluatedKey;
