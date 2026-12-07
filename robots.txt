@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /quote-modal.html
+
+Sitemap: https://atlantacreativeexchange.com/sitemap.xml
