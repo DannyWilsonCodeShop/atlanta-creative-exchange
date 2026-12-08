@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeHandler } from './index.mjs';
+
+const ID = 'demo_abc123';
+const manifest = {
+  demoId: ID, title: 'Example Project', preparedFor: 'Example Client', date: 'January 2030',
+  summary: 's', ask: { text: 't', steps: ['a'], outcome: 'o' },
+  phases: [{ name: 'P', includes: 'I', price: '$1' }],
+  estimateNote: 'e', scopeNote: 's', paymentOptions: [], ongoing: 'og',
+  contact: { email: 'x@example.com' },
+  before: { key: `demos/${ID}/before.jpg`, alt: 'b' },
+  themes: ['a', 'b', 'c', 'd', 'e'].map((t) => ({ id: t, name: t, alt: t, key: `demos/${ID}/themes/${t}.jpg` })),
+  previewThemeId: 'a',
+};
+const store = {
+  'demos/index.json': [{ demoId: ID, title: 'Example Project', viewers: ['sub-1'] }],
+  [`demos/${ID}/manifest.json`]: manifest,
+};
+const handler = makeHandler({
+  getJson: async (k) => store[k] ?? null,
+  presign: async ({ key, expiresIn }) => `https://signed.example/${key}?e=${expiresIn}`,
+});
+const ev = (path, claims) => ({
+  rawPath: path,
+  requestContext: { http: { method: 'GET' }, authorizer: claims ? { jwt: { claims } } : undefined },
+});
+
+test('client/mine without claims is 401', async () => {
+  assert.equal((await handler(ev('/demo/client/mine'))).statusCode, 401);
+});
+
+test('client/mine returns the granted demo with signed urls', async () => {
+  const r = await handler(ev('/prod/demo/client/mine', { sub: 'sub-1' }));
+  assert.equal(r.statusCode, 200);
+  const body = JSON.parse(r.body);
+  assert.equal(body.expiresIn, 900);
+  assert.match(body.demo.before.url, /e=900$/);
+});
+
+test('client/mine is 404 for an ungranted user', async () => {
+  assert.equal((await handler(ev('/demo/client/mine', { sub: 'other' }))).statusCode, 404);
+});

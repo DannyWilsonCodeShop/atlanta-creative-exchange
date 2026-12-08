@@ -1,0 +1,8 @@
+{
+  "name": "ace-demo-handler-dev",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "fast-check": "^3.22.0"
+  }
+}
