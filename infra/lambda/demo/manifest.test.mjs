@@ -208,3 +208,42 @@ test('cover rules', () => {
   m.cover.investment.terms = [];
   assert.deepEqual(validateManifest(m, ID), { ok: true });
 });
+
+test('optional brand block validates', () => {
+  const withBrand = () => {
+    const m = fixture();
+    m.brand = {
+      wordmark: 'Example Brand',
+      tagline: 'Example tagline.',
+      subTagline: 'Example sub-tagline.',
+      howItWorks: 'Example how it works.',
+      colors: Object.fromEntries(
+        ['background', 'surface', 'text', 'muted', 'primary', 'primaryText', 'accent', 'gold'].map((k) => [k, '#112233']),
+      ),
+      font: 'script',
+      stripes: true,
+    };
+    return m;
+  };
+  assert.deepEqual(validateManifest(withBrand(), ID), { ok: true });
+  const bad = (mut, rule) => {
+    const m = withBrand();
+    mut(m);
+    assert.deepEqual(validateManifest(m, ID), { ok: false, rule });
+  };
+  const noSub = withBrand();
+  delete noSub.brand.subTagline;
+  assert.deepEqual(validateManifest(noSub, ID), { ok: true });
+  bad((m) => { m.brand = 'x'; }, 'brand');
+  bad((m) => { m.brand.wordmark = ' '; }, 'brand');
+  bad((m) => { m.brand.tagline = ''; }, 'brand');
+  bad((m) => { delete m.brand.howItWorks; }, 'brand');
+  bad((m) => { m.brand.subTagline = 5; }, 'brand');
+  bad((m) => { m.brand.stripes = 'yes'; }, 'brand');
+  bad((m) => { m.brand.colors.primary = 'red'; }, 'brand-colors');
+  bad((m) => { m.brand.colors.gold = '#12345'; }, 'brand-colors');
+  bad((m) => { delete m.brand.colors.accent; }, 'brand-colors');
+  bad((m) => { m.brand.colors.extra = 'url(x)'; }, 'brand-colors');
+  bad((m) => { m.brand.colors = null; }, 'brand-colors');
+  bad((m) => { m.brand.font = 'comic'; }, 'brand-font');
+});

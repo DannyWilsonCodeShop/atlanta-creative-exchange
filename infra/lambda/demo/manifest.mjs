@@ -3,6 +3,10 @@ export const MAX_EXPIRES = 900;
 
 const SLUG_RE = /^[a-z0-9-]+$/;
 
+const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+const BRAND_FONTS = ['script', 'default'];
+const BRAND_COLOR_KEYS = ['background', 'surface', 'text', 'muted', 'primary', 'primaryText', 'accent', 'gold'];
+
 const ok = () => ({ ok: true });
 const fail = (rule) => ({ ok: false, rule });
 const isStr = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -113,6 +117,19 @@ export function validateManifest(obj, demoId) {
       }
       if (po.note !== undefined && typeof po.note !== 'string') return fail('paymentOptions');
     }
+  }
+
+  if (obj.brand !== undefined) {
+    const b = obj.brand;
+    if (!isObj(b) || !isStr(b.wordmark) || !isStr(b.tagline) || !isStr(b.howItWorks)) return fail('brand');
+    if (b.subTagline !== undefined && typeof b.subTagline !== 'string') return fail('brand');
+    if (typeof b.stripes !== 'boolean') return fail('brand');
+    if (!isObj(b.colors)) return fail('brand-colors');
+    for (const k of BRAND_COLOR_KEYS) {
+      if (typeof b.colors[k] !== 'string' || !HEX_RE.test(b.colors[k])) return fail('brand-colors');
+    }
+    for (const v of Object.values(b.colors)) if (typeof v !== 'string' || !HEX_RE.test(v)) return fail('brand-colors');
+    if (!BRAND_FONTS.includes(b.font)) return fail('brand-font');
   }
 
   if (!isObj(obj.before) || !isStr(obj.before.alt)) return fail('before.alt');
