@@ -246,4 +246,10 @@ test('optional brand block validates', () => {
   bad((m) => { m.brand.colors.extra = 'url(x)'; }, 'brand-colors');
   bad((m) => { m.brand.colors = null; }, 'brand-colors');
   bad((m) => { m.brand.font = 'comic'; }, 'brand-font');
+  for (const v of ['elf', 'default']) {
+    const m = withBrand();
+    m.brand.sliderHandle = v;
+    assert.deepEqual(validateManifest(m, ID), { ok: true });
+  }
+  bad((m) => { m.brand.sliderHandle = 'unicorn'; }, 'brand-sliderHandle');
 });

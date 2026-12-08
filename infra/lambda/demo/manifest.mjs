@@ -130,6 +130,7 @@ export function validateManifest(obj, demoId) {
     }
     for (const v of Object.values(b.colors)) if (typeof v !== 'string' || !HEX_RE.test(v)) return fail('brand-colors');
     if (!BRAND_FONTS.includes(b.font)) return fail('brand-font');
+    if (b.sliderHandle !== undefined && !['elf', 'default'].includes(b.sliderHandle)) return fail('brand-sliderHandle');
   }
 
   if (!isObj(obj.before) || !isStr(obj.before.alt)) return fail('before.alt');
