@@ -1,0 +1,15 @@
+{
+  "name": "ace-auth-bundle",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test rules.test.mjs"
+  },
+  "dependencies": {
+    "aws-amplify": "^6"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24",
+    "fast-check": "^3"
+  }
+}

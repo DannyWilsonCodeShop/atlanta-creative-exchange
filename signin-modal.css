@@ -1,0 +1,46 @@
+.si-root{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff}
+.si-root[hidden]{display:none}
+.si-lock{overflow:hidden}
+.si-overlay{position:absolute;inset:0;background:rgba(0,0,0,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .25s ease}
+.si-open .si-overlay{opacity:1}
+.si-dialog{position:relative;width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow-y:auto;overflow-x:hidden;background:#10131f;border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.6);opacity:0;transform:scale(.96);transition:opacity .25s ease,transform .25s ease;outline:none;box-sizing:border-box}
+.si-open .si-dialog{opacity:1;transform:none}
+.si-inner{padding:36px 28px 28px}
+.si-close{position:absolute;top:6px;right:6px;width:44px;height:44px;border:0;background:none;color:#fff;font-size:28px;line-height:1;cursor:pointer;border-radius:50%}
+.si-close:hover{background:rgba(255,255,255,.08)}
+.si-dialog h2{margin:0 0 6px;font-size:1.5rem;line-height:1.2}
+.si-sub{margin:0 0 20px;color:#b9bccb;font-size:.9375rem}
+.si-group{margin-bottom:16px}
+.si-group label{display:block;margin-bottom:6px;font-size:.875rem;color:#d9dbe6}
+.si-group input{width:100%;box-sizing:border-box;min-height:44px;padding:10px 14px;background:#0a0c14;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;font:inherit;font-size:1rem}
+.si-group input:focus{outline:2px solid #00b4d8;outline-offset:1px;border-color:transparent}
+.si-pw{position:relative}
+.si-pw input{padding-right:52px}
+.si-eye{position:absolute;top:0;right:0;width:48px;height:100%;min-height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:#b9bccb;cursor:pointer;border-radius:0 10px 10px 0}
+.si-eye:hover{color:#fff}
+.si-eye:focus-visible,.si-close:focus-visible,.si-btn:focus-visible,.si-link:focus-visible{outline:2px solid #00b4d8;outline-offset:2px}
+.si-btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;padding:12px 24px;margin-top:8px;border:2px solid transparent;border-radius:999px;background:linear-gradient(#10131f,#10131f) padding-box,linear-gradient(100deg,#00b4d8,#7b2ff7 55%,#e91e8c) border-box;color:#fff;font:inherit;font-weight:600;cursor:pointer;transition:filter .2s}
+.si-btn:hover:not(:disabled){filter:brightness(1.2)}
+.si-btn:disabled{opacity:.6;cursor:progress}
+.si-error{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:rgba(233,30,140,.12);border:1px solid rgba(233,30,140,.4);color:#ffd0e6;font-size:.9rem}
+.si-error[hidden]{display:none}
+.si-forgot{margin:16px 0 0;text-align:center}
+.si-forgot[hidden]{display:none}
+.si-link{display:inline-flex;align-items:center;min-height:44px;color:#00b4d8}
+.si-loading{display:flex;align-items:center;justify-content:center;min-height:180px}
+.si-loading[hidden],.si-step[hidden],.si-cookies[hidden]{display:none}
+.si-spinner{width:36px;height:36px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#00b4d8;animation:si-spin .8s linear infinite}
+.si-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@keyframes si-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.si-overlay,.si-dialog{transition:none}.si-spinner{animation-duration:2s}}
+@media (max-width:420px){.si-inner{padding:32px 18px 22px}}
+.si-forgot-top{margin:-8px 0 8px;text-align:right}
+.si-notice{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:rgba(0,180,216,.12);border:1px solid rgba(0,180,216,.45);color:#d4f5fc;font-size:.9rem}
+.si-notice[hidden]{display:none}
+#siReset form[hidden]{display:none}
+.si-rules{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8125rem;color:#b9bccb}
+.si-rules li::before{content:"\25CB";display:inline-block;width:1.2em;color:#8a8ea3}
+.si-rules li.ok{color:#9be7b5}
+.si-rules li.ok::before{content:"\2713";color:#9be7b5}
+.si-hint{margin:0 0 12px;font-size:.8125rem}
+.si-btn[hidden]{display:none}
