@@ -17,15 +17,37 @@ const fixture = () => ({
     lede: 'A lede.',
     tile: { label: 'Demo 01', title: 'Tile', description: 'Tile description.' },
     note: 'A note.',
+    value: {
+      eyebrow: 'Why',
+      heading: 'Value heading',
+      text: 'Value text.',
+      stats: [{ value: '1', label: 'One' }],
+      source: 'A source.',
+      steps: [{ title: 'Step', text: 'Do.' }],
+    },
     investment: {
       eyebrow: 'Investment',
       heading: 'Heading',
       intro: 'Intro.',
       lead: 'Lead.',
-      tiers: [
-        { name: 'Tier A', tagline: 'T', price: '$1', priceNote: 'N', includes: ['x'], foot: 'F' },
-        { name: 'Tier B', tagline: 'T', price: '$2', priceNote: 'N', includes: ['x', 'y'], foot: 'F', recommended: true },
+      freeDemo: { label: 'Free', price: '$0', text: 'Done.' },
+      groups: [
+        {
+          name: 'Group 1',
+          intro: 'Group intro.',
+          tiers: [{ name: 'Package A', tagline: 'T', price: '$1', priceNote: 'N', includes: ['x'], bestFor: 'B' }],
+        },
+        {
+          name: 'Group 2',
+          intro: 'Group intro.',
+          note: 'A note.',
+          tiers: [
+            { name: 'Package B', tagline: 'T', price: '$2', priceNote: 'N', includes: ['x', 'y'], bestFor: 'B', recommended: true },
+            { name: 'Package C', tagline: 'T', price: '$3', priceNote: 'N', includes: ['x'], bestFor: 'B' },
+          ],
+        },
       ],
+      cta: { label: 'Go', subject: 'Subject' },
       ongoing: { title: 'Ongoing', text: 'Ongoing text.' },
       why: { heading: 'Why', text: 'Because.', points: [{ title: 'P', text: 'Q' }] },
       nextStep: { title: 'Next', text: 'Do it.' },
@@ -150,19 +172,39 @@ test('cover rules', () => {
   bad((c) => (c.headline = ''), 'cover');
   bad((c) => delete c.investment.lead, 'cover');
   bad((c) => (c.tile.title = ' '), 'cover-tile');
-  bad((c) => (c.investment.tiers = []), 'cover-tiers');
-  bad((c) => (c.investment.tiers = Array(5).fill(c.investment.tiers[0])), 'cover-tiers');
-  bad((c) => (c.investment.tiers[0].price = ''), 'cover-tiers');
-  bad((c) => (c.investment.tiers[0].includes = []), 'cover-tiers');
-  bad((c) => (c.investment.tiers[0].includes = ['']), 'cover-tiers');
-  bad((c) => (c.investment.tiers[0].recommended = 'yes'), 'cover-tiers');
-  bad((c) => (c.investment.tiers[0].recommended = true), 'cover-recommended');
+  const g = (c) => c.investment.groups;
+  bad((c) => (c.investment.groups = []), 'cover-groups');
+  bad((c) => (c.investment.groups = Array(4).fill(g(c)[0])), 'cover-groups');
+  bad((c) => (g(c)[0].name = ''), 'cover-groups');
+  bad((c) => (g(c)[0].intro = ''), 'cover-groups');
+  bad((c) => (g(c)[0].note = ' '), 'cover-groups');
+  bad((c) => (g(c)[0].tiers = []), 'cover-tiers');
+  bad((c) => (g(c)[0].tiers = Array(5).fill(g(c)[0].tiers[0])), 'cover-tiers');
+  bad((c) => (g(c)[0].tiers[0].price = ''), 'cover-tiers');
+  bad((c) => (g(c)[0].tiers[0].bestFor = ''), 'cover-tiers');
+  bad((c) => (g(c)[0].tiers[0].includes = []), 'cover-tiers');
+  bad((c) => (g(c)[0].tiers[0].includes = ['']), 'cover-tiers');
+  bad((c) => (g(c)[0].tiers[0].recommended = 'yes'), 'cover-tiers');
+  bad((c) => (g(c)[0].tiers[0].recommended = true), 'cover-recommended');
+  bad((c) => (g(c)[1].tiers[1].recommended = true), 'cover-recommended');
+  bad((c) => delete c.value, 'cover-value');
+  bad((c) => (c.value.source = ''), 'cover-value');
+  bad((c) => (c.value.stats = Array(5).fill({ value: '1', label: 'a' })), 'cover-value-stats');
+  bad((c) => (c.value.stats[0].label = ''), 'cover-value-stats');
+  bad((c) => (c.value.steps = Array(5).fill({ title: 'a', text: 'b' })), 'cover-value-steps');
+  bad((c) => (c.value.steps[0].text = ''), 'cover-value-steps');
+  bad((c) => delete c.investment.freeDemo, 'cover-freeDemo');
+  bad((c) => (c.investment.freeDemo.price = ''), 'cover-freeDemo');
+  bad((c) => delete c.investment.cta, 'cover-cta');
+  bad((c) => (c.investment.cta.subject = ''), 'cover-cta');
   bad((c) => (c.investment.why.points = []), 'cover-why-points');
   bad((c) => (c.investment.why.points = Array(7).fill({ title: 'a', text: 'b' })), 'cover-why-points');
   bad((c) => (c.investment.why.points[0].text = ''), 'cover-why-points');
   bad((c) => (c.investment.terms = [' ']), 'cover-terms');
   bad((c) => delete c.investment.terms, 'cover-terms');
   const m = fixture();
+  m.cover.value.stats = [];
+  m.cover.value.steps = [];
   m.cover.investment.terms = [];
   assert.deepEqual(validateManifest(m, ID), { ok: true });
 });

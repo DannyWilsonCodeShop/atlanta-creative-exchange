@@ -9,9 +9,12 @@ const manifest = {
   cover: {
     mark: 'm', headline: 'h', lede: 'l', note: 'n',
     tile: { label: 'L', title: 'T', description: 'D' },
+    value: { eyebrow: 'e', heading: 'h', text: 't', source: 's', stats: [], steps: [] },
     investment: {
       eyebrow: 'e', heading: 'h', intro: 'i', lead: 'l',
-      tiers: [{ name: 'N', tagline: 't', price: '$1', priceNote: 'p', includes: ['x'], foot: 'f' }],
+      freeDemo: { label: 'f', price: '$0', text: 't' },
+      cta: { label: 'c', subject: 's' },
+      groups: [{ name: 'G', intro: 'i', tiers: [{ name: 'Package A', tagline: 't', price: '$1', priceNote: 'p', includes: ['x'], bestFor: 'b' }] }],
       ongoing: { title: 'o', text: 'o' },
       why: { heading: 'w', text: 'w', points: [{ title: 'p', text: 'q' }] },
       nextStep: { title: 'n', text: 'n' },

@@ -39,14 +39,29 @@ function validateCover(c) {
   const inv = c.investment;
   if (!isObj(inv)) return 'cover';
   for (const f of ['eyebrow', 'heading', 'intro', 'lead']) if (!isStr(inv[f])) return 'cover';
-  if (!Array.isArray(inv.tiers) || inv.tiers.length < 1 || inv.tiers.length > 4) return 'cover-tiers';
+  const v = c.value;
+  if (!isObj(v)) return 'cover-value';
+  for (const f of ['eyebrow', 'heading', 'text', 'source']) if (!isStr(v[f])) return 'cover-value';
+  if (!Array.isArray(v.stats) || v.stats.length > 4) return 'cover-value-stats';
+  for (const s of v.stats) if (!isObj(s) || !isStr(s.value) || !isStr(s.label)) return 'cover-value-stats';
+  if (!Array.isArray(v.steps) || v.steps.length > 4) return 'cover-value-steps';
+  for (const s of v.steps) if (!isObj(s) || !isStr(s.title) || !isStr(s.text)) return 'cover-value-steps';
+  const fd = inv.freeDemo;
+  if (!isObj(fd) || !isStr(fd.label) || !isStr(fd.price) || !isStr(fd.text)) return 'cover-freeDemo';
+  if (!isObj(inv.cta) || !isStr(inv.cta.label) || !isStr(inv.cta.subject)) return 'cover-cta';
+  if (!Array.isArray(inv.groups) || inv.groups.length < 1 || inv.groups.length > 3) return 'cover-groups';
   let recommended = 0;
-  for (const t of inv.tiers) {
-    if (!isObj(t)) return 'cover-tiers';
-    for (const f of ['name', 'tagline', 'price', 'priceNote', 'foot']) if (!isStr(t[f])) return 'cover-tiers';
-    if (!Array.isArray(t.includes) || t.includes.length < 1 || !t.includes.every(isStr)) return 'cover-tiers';
-    if (t.recommended !== undefined && typeof t.recommended !== 'boolean') return 'cover-tiers';
-    if (t.recommended === true) recommended++;
+  for (const g of inv.groups) {
+    if (!isObj(g) || !isStr(g.name) || !isStr(g.intro)) return 'cover-groups';
+    if (g.note !== undefined && !isStr(g.note)) return 'cover-groups';
+    if (!Array.isArray(g.tiers) || g.tiers.length < 1 || g.tiers.length > 4) return 'cover-tiers';
+    for (const t of g.tiers) {
+      if (!isObj(t)) return 'cover-tiers';
+      for (const f of ['name', 'tagline', 'price', 'priceNote', 'bestFor']) if (!isStr(t[f])) return 'cover-tiers';
+      if (!Array.isArray(t.includes) || t.includes.length < 1 || !t.includes.every(isStr)) return 'cover-tiers';
+      if (t.recommended !== undefined && typeof t.recommended !== 'boolean') return 'cover-tiers';
+      if (t.recommended === true) recommended++;
+    }
   }
   if (recommended > 1) return 'cover-recommended';
   if (!isObj(inv.ongoing) || !isStr(inv.ongoing.text)) return 'cover-ongoing';
