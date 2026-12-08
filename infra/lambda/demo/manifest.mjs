@@ -75,6 +75,19 @@ function validateCover(c) {
   for (const p of pts) if (!isObj(p) || !isStr(p.title) || !isStr(p.text)) return 'cover-why-points';
   if (!isObj(inv.nextStep) || !isStr(inv.nextStep.text)) return 'cover-nextStep';
   if (!Array.isArray(inv.terms) || !inv.terms.every(isStr)) return 'cover-terms';
+  const tl = inv.timeline;
+  if (tl !== undefined) {
+    if (!isObj(tl)) return 'cover-timeline';
+    for (const f of ['heading', 'intro', 'startNote', 'note']) if (!isStr(tl[f])) return 'cover-timeline';
+    if (!Array.isArray(tl.path) || tl.path.length < 1 || tl.path.length > 10) return 'cover-timeline-path';
+    for (const s of tl.path) {
+      if (!isObj(s) || !isStr(s.when) || !isStr(s.what) || !isStr(s.due)) return 'cover-timeline-path';
+    }
+    if (!Array.isArray(tl.durations) || tl.durations.length > 8) return 'cover-timeline-durations';
+    for (const d of tl.durations) {
+      if (!isObj(d) || !isStr(d.name) || !isStr(d.duration) || !isStr(d.payments)) return 'cover-timeline-durations';
+    }
+  }
   return null;
 }
 

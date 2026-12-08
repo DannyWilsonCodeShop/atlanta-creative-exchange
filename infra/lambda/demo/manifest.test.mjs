@@ -209,6 +209,41 @@ test('cover rules', () => {
   assert.deepEqual(validateManifest(m, ID), { ok: true });
 });
 
+test('optional cover timeline validates', () => {
+  const withTl = () => {
+    const m = fixture();
+    m.cover.investment.timeline = {
+      heading: 'Timeline',
+      intro: 'Intro.',
+      startNote: 'Start note.',
+      path: [{ when: 'Step A', what: 'Do A.', due: '$X' }],
+      durations: [{ name: 'Plan A', duration: 'N weeks', payments: 'Split' }],
+      note: 'Note.',
+    };
+    return m;
+  };
+  assert.deepEqual(validateManifest(withTl(), ID), { ok: true });
+  const bad = (mut, rule) => {
+    const m = withTl();
+    mut(m.cover.investment.timeline);
+    assert.deepEqual(validateManifest(m, ID), { ok: false, rule });
+  };
+  bad((t) => (t.heading = ''), 'cover-timeline');
+  bad((t) => (t.intro = ' '), 'cover-timeline');
+  bad((t) => delete t.startNote, 'cover-timeline');
+  bad((t) => (t.note = ''), 'cover-timeline');
+  bad((t) => (t.path = []), 'cover-timeline-path');
+  bad((t) => (t.path = Array(11).fill({ when: 'a', what: 'b', due: 'c' })), 'cover-timeline-path');
+  bad((t) => (t.path[0].due = ''), 'cover-timeline-path');
+  bad((t) => (t.path[0].when = ''), 'cover-timeline-path');
+  bad((t) => (t.durations = Array(9).fill({ name: 'a', duration: 'b', payments: 'c' })), 'cover-timeline-durations');
+  bad((t) => (t.durations[0].payments = ''), 'cover-timeline-durations');
+  const m = withTl();
+  m.cover.investment.timeline.durations = [];
+  m.cover.investment.timeline.path = Array(10).fill({ when: 'a', what: 'b', due: 'c' });
+  assert.deepEqual(validateManifest(m, ID), { ok: true });
+});
+
 test('optional brand block validates', () => {
   const withBrand = () => {
     const m = fixture();
