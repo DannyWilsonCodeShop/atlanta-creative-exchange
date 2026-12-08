@@ -71,6 +71,23 @@ function validateCover(c) {
   }
   if (recommended > 1) return 'cover-recommended';
   if (!isObj(inv.ongoing) || !isStr(inv.ongoing.text)) return 'cover-ongoing';
+  const op = inv.ongoing.points;
+  if (op !== undefined && (!Array.isArray(op) || op.length > 8 || !op.every(isStr))) return 'cover-ongoing-points';
+  const ow = inv.ownership;
+  if (ow !== undefined) {
+    if (!isObj(ow) || !isStr(ow.heading) || !isStr(ow.intro)) return 'cover-ownership';
+    if (!Array.isArray(ow.items) || ow.items.length < 1 || ow.items.length > 6) return 'cover-ownership';
+    for (const i of ow.items) if (!isObj(i) || !isStr(i.title) || !isStr(i.text)) return 'cover-ownership';
+  }
+  const co = inv.costs;
+  if (co !== undefined) {
+    if (!isObj(co) || !isStr(co.heading) || !isStr(co.intro) || !isStr(co.note)) return 'cover-costs';
+    if (!Array.isArray(co.rows) || co.rows.length < 1 || co.rows.length > 12) return 'cover-costs';
+    for (const r of co.rows) {
+      if (!isObj(r) || !isStr(r.item) || !isStr(r.estimate)) return 'cover-costs';
+      if (r.note !== undefined && !isStr(r.note)) return 'cover-costs';
+    }
+  }
   if (!isObj(inv.why) || !isStr(inv.why.heading) || !isStr(inv.why.text)) return 'cover-why';
   const pts = inv.why.points;
   if (!Array.isArray(pts) || pts.length < 1 || pts.length > 6) return 'cover-why-points';

@@ -209,6 +209,43 @@ test('cover rules', () => {
   assert.deepEqual(validateManifest(m, ID), { ok: true });
 });
 
+test('optional cover ownership, costs and ongoing points validate', () => {
+  const build = () => {
+    const m = fixture();
+    m.cover.investment.ongoing.points = ['One', 'Two'];
+    m.cover.investment.ownership = { heading: 'Own', intro: 'Intro.', items: [{ title: 'A', text: 'B' }] };
+    m.cover.investment.costs = {
+      heading: 'Costs',
+      intro: 'Intro.',
+      note: 'Note.',
+      rows: [{ item: 'Item', estimate: 'Est' }, { item: 'Item2', estimate: 'Est2', note: 'N' }],
+    };
+    return m;
+  };
+  assert.deepEqual(validateManifest(build(), ID), { ok: true });
+  const bad = (mut, rule) => {
+    const m = build();
+    mut(m.cover.investment);
+    assert.deepEqual(validateManifest(m, ID), { ok: false, rule });
+  };
+  bad((i) => (i.ongoing.points = Array(9).fill('x')), 'cover-ongoing-points');
+  bad((i) => (i.ongoing.points = ['']), 'cover-ongoing-points');
+  bad((i) => (i.ownership.heading = ''), 'cover-ownership');
+  bad((i) => (i.ownership.items = []), 'cover-ownership');
+  bad((i) => (i.ownership.items = Array(7).fill({ title: 'a', text: 'b' })), 'cover-ownership');
+  bad((i) => (i.ownership.items[0].text = ' '), 'cover-ownership');
+  bad((i) => delete i.costs.note, 'cover-costs');
+  bad((i) => (i.costs.rows = []), 'cover-costs');
+  bad((i) => (i.costs.rows = Array(13).fill({ item: 'a', estimate: 'b' })), 'cover-costs');
+  bad((i) => (i.costs.rows[0].estimate = ''), 'cover-costs');
+  bad((i) => (i.costs.rows[1].note = ''), 'cover-costs');
+  const m = build();
+  m.cover.investment.ongoing.points = [];
+  m.cover.investment.ownership.items = Array(6).fill({ title: 'a', text: 'b' });
+  m.cover.investment.costs.rows = Array(12).fill({ item: 'a', estimate: 'b' });
+  assert.deepEqual(validateManifest(m, ID), { ok: true });
+});
+
 test('optional cover timeline validates', () => {
   const withTl = () => {
     const m = fixture();
