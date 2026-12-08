@@ -281,10 +281,84 @@ test('optional brand block validates', () => {
   bad((m) => { m.brand.colors.extra = 'url(x)'; }, 'brand-colors');
   bad((m) => { m.brand.colors = null; }, 'brand-colors');
   bad((m) => { m.brand.font = 'comic'; }, 'brand-font');
-  for (const v of ['elf', 'default']) {
+  for (const v of ['elf', 'pumpkin', 'default']) {
     const m = withBrand();
     m.brand.sliderHandle = v;
     assert.deepEqual(validateManifest(m, ID), { ok: true });
   }
   bad((m) => { m.brand.sliderHandle = 'unicorn'; }, 'brand-sliderHandle');
+});
+
+const sceneFixture = (id, aspect = '4:5') => ({
+  id,
+  name: `Scene ${id}`,
+  aspect,
+  before: { key: `${P}scenes/${id}/before.jpg`, alt: 'before' },
+  themes: [
+    {
+      id: 'one',
+      name: 'One',
+      key: `${P}scenes/${id}/themes/one.jpg`,
+      alt: 'one',
+      sliderHandle: 'pumpkin',
+      swatch: { key: `${P}scenes/${id}/swatches/one.jpg`, alt: 's' },
+    },
+    { id: 'two', name: 'Two', key: `${P}scenes/${id}/themes/two.jpg`, alt: 'two' },
+  ],
+  previewThemeId: 'two',
+});
+const withScenes = () => {
+  const m = fixture();
+  m.scenes = [sceneFixture('a'), sceneFixture('b', '4:3')];
+  return m;
+};
+
+test('scenes validate, and top-level media becomes optional', () => {
+  assert.deepEqual(validateManifest(withScenes(), ID), { ok: true });
+  const m = withScenes();
+  delete m.before;
+  delete m.themes;
+  delete m.previewThemeId;
+  assert.deepEqual(validateManifest(m, ID), { ok: true });
+  const bad = (mut, rule) => {
+    const x = withScenes();
+    mut(x);
+    assert.deepEqual(validateManifest(x, ID), { ok: false, rule });
+  };
+  bad((x) => { x.scenes = []; }, 'scenes');
+  bad((x) => { x.scenes = ['a', 'b', 'c', 'd', 'e'].map((i) => sceneFixture(i)); }, 'scenes');
+  bad((x) => { x.scenes[1].id = 'a'; }, 'scene-id');
+  bad((x) => { x.scenes[0].id = 'Bad Id'; }, 'scene-id');
+  bad((x) => { x.scenes[0].aspect = '1:1'; }, 'scene-aspect');
+  bad((x) => { x.scenes[0].themes = []; }, 'scene-themes');
+  bad((x) => { x.scenes[0].themes[1].id = 'one'; }, 'scene-themes');
+  bad((x) => { x.scenes[0].previewThemeId = 'nope'; }, 'scene-themes');
+  bad((x) => { x.scenes[0].before.key = 'demos/other/b.jpg'; }, 'scene-key');
+  bad((x) => { x.scenes[0].themes[0].key = `${P}../x.jpg`; }, 'scene-key');
+  bad((x) => { x.scenes[0].themes[0].swatch.key = 'x.jpg'; }, 'scene-key');
+  bad((x) => { x.scenes[0].themes[0].sliderHandle = 'unicorn'; }, 'scene-sliderHandle');
+  bad((x) => { x.themes = x.themes.slice(0, 2); delete x.previewThemeId; x.themes[0].key = 'bad'; }, 'key-prefix');
+});
+
+test('scenes absent: top-level rules unchanged', () => {
+  const m = fixture();
+  delete m.before;
+  assert.equal(validateManifest(m, ID).ok, false);
+});
+
+test('withSignedUrls signs scene images and rejects out-of-prefix scene keys', async () => {
+  const m = withScenes();
+  const snapshot = structuredClone(m);
+  const calls = [];
+  const out = await withSignedUrls(m, async ({ key, expiresIn }) => {
+    calls.push({ key, expiresIn });
+    return `https://x/${key}`;
+  }, 99999);
+  assert.deepEqual(m, snapshot);
+  assert.ok(calls.every((c) => c.expiresIn === MAX_EXPIRES));
+  assert.ok(out.scenes[0].before.url && out.scenes[1].themes[0].swatch.url && out.scenes[1].themes[1].url);
+  m.scenes[1].themes[1].key = 'demos/other/x.jpg';
+  let n = 0;
+  await assert.rejects(withSignedUrls(m, async () => { n++; return 'u'; }, 900));
+  assert.equal(n, 0);
 });

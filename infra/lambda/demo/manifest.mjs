@@ -4,6 +4,8 @@ export const MAX_EXPIRES = 900;
 const SLUG_RE = /^[a-z0-9-]+$/;
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+const HANDLES = ['elf', 'pumpkin', 'default'];
+const SCENE_ASPECTS = ['4:5', '4:3'];
 const BRAND_FONTS = ['script', 'default'];
 const BRAND_COLOR_KEYS = ['background', 'surface', 'text', 'muted', 'primary', 'primaryText', 'accent', 'gold'];
 
@@ -143,32 +145,79 @@ export function validateManifest(obj, demoId) {
     }
     for (const v of Object.values(b.colors)) if (typeof v !== 'string' || !HEX_RE.test(v)) return fail('brand-colors');
     if (!BRAND_FONTS.includes(b.font)) return fail('brand-font');
-    if (b.sliderHandle !== undefined && !['elf', 'default'].includes(b.sliderHandle)) return fail('brand-sliderHandle');
+    if (b.sliderHandle !== undefined && !HANDLES.includes(b.sliderHandle)) return fail('brand-sliderHandle');
   }
 
-  if (!isObj(obj.before) || !isStr(obj.before.alt)) return fail('before.alt');
-  if (!isStr(obj.before.key)) return fail('before.key');
-  if (!keyOk(obj.before.key, prefix)) return fail('key-prefix');
+  const hasScenes = obj.scenes !== undefined;
+  if (hasScenes) {
+    const r = validateScenes(obj.scenes, prefix);
+    if (r) return fail(r);
+  }
 
-  if (!Array.isArray(obj.themes) || obj.themes.length !== 5) return fail('themes-count');
-  const ids = new Set();
-  for (const t of obj.themes) {
-    if (!isObj(t)) return fail('themes');
-    if (typeof t.id !== 'string' || !SLUG_RE.test(t.id)) return fail('theme-id');
-    if (ids.has(t.id)) return fail('theme-id-unique');
-    ids.add(t.id);
-    if (!isStr(t.name)) return fail('theme-name');
-    if (!isStr(t.alt)) return fail('theme-alt');
-    if (!isStr(t.key)) return fail('theme-key');
-    if (!keyOk(t.key, prefix)) return fail('key-prefix');
-    if (t.swatch !== undefined) {
-      if (!isObj(t.swatch)) return fail('swatch-key');
-      if (!isStr(t.swatch.key) || !keyOk(t.swatch.key, swatchPrefix)) return fail('swatch-key');
-      if (!isStr(t.swatch.alt)) return fail('swatch-alt');
+  if (!hasScenes || obj.before !== undefined) {
+    if (!isObj(obj.before) || !isStr(obj.before.alt)) return fail('before.alt');
+    if (!isStr(obj.before.key)) return fail('before.key');
+    if (!keyOk(obj.before.key, prefix)) return fail('key-prefix');
+  }
+
+  if (!hasScenes || obj.themes !== undefined) {
+    if (!Array.isArray(obj.themes) || (!hasScenes && obj.themes.length !== 5)) return fail('themes-count');
+    const ids = new Set();
+    for (const t of obj.themes) {
+      if (!isObj(t)) return fail('themes');
+      if (typeof t.id !== 'string' || !SLUG_RE.test(t.id)) return fail('theme-id');
+      if (ids.has(t.id)) return fail('theme-id-unique');
+      ids.add(t.id);
+      if (!isStr(t.name)) return fail('theme-name');
+      if (!isStr(t.alt)) return fail('theme-alt');
+      if (!isStr(t.key)) return fail('theme-key');
+      if (!keyOk(t.key, prefix)) return fail('key-prefix');
+      if (t.swatch !== undefined) {
+        if (!isObj(t.swatch)) return fail('swatch-key');
+        if (!isStr(t.swatch.key) || !keyOk(t.swatch.key, swatchPrefix)) return fail('swatch-key');
+        if (!isStr(t.swatch.alt)) return fail('swatch-alt');
+      }
+    }
+    if (!hasScenes || obj.previewThemeId !== undefined) {
+      if (typeof obj.previewThemeId !== 'string' || !ids.has(obj.previewThemeId)) return fail('previewThemeId');
+    }
+  } else if (obj.previewThemeId !== undefined && !isStr(obj.previewThemeId)) {
+    return fail('previewThemeId');
+  }
+  return ok();
+}
+
+// Returns a rule name on failure, or null when scenes are valid.
+function validateScenes(scenes, prefix) {
+  if (!Array.isArray(scenes) || scenes.length < 1 || scenes.length > 4) return 'scenes';
+  const sceneIds = new Set();
+  for (const s of scenes) {
+    if (!isObj(s)) return 'scenes';
+    if (typeof s.id !== 'string' || !SLUG_RE.test(s.id) || sceneIds.has(s.id)) return 'scene-id';
+    sceneIds.add(s.id);
+    if (!isStr(s.name)) return 'scenes';
+    if (!SCENE_ASPECTS.includes(s.aspect)) return 'scene-aspect';
+    if (!isObj(s.before) || !isStr(s.before.alt)) return 'scenes';
+    if (!keyOk(s.before.key, prefix)) return 'scene-key';
+    if (!Array.isArray(s.themes) || s.themes.length < 1 || s.themes.length > 10) return 'scene-themes';
+    const ids = new Set();
+    for (const t of s.themes) {
+      if (!isObj(t)) return 'scene-themes';
+      if (typeof t.id !== 'string' || !SLUG_RE.test(t.id) || ids.has(t.id)) return 'scene-themes';
+      ids.add(t.id);
+      if (!isStr(t.name) || !isStr(t.alt)) return 'scene-themes';
+      if (!keyOk(t.key, prefix)) return 'scene-key';
+      if (t.sliderHandle !== undefined && !HANDLES.includes(t.sliderHandle)) return 'scene-sliderHandle';
+      if (t.swatch !== undefined) {
+        if (!isObj(t.swatch) || !isStr(t.swatch.alt)) return 'scene-themes';
+        if (!keyOk(t.swatch.key, prefix)) return 'scene-key';
+      }
+    }
+    if (s.previewThemeId !== undefined && (typeof s.previewThemeId !== 'string' || !ids.has(s.previewThemeId))) {
+      return 'scene-themes';
     }
   }
-  if (typeof obj.previewThemeId !== 'string' || !ids.has(obj.previewThemeId)) return fail('previewThemeId');
-  return ok();
+  return null;
 }
 
 export async function withSignedUrls(manifest, presign, expiresIn) {
@@ -176,8 +225,19 @@ export async function withSignedUrls(manifest, presign, expiresIn) {
   const exp = Math.min(MAX_EXPIRES, Math.max(1, Number.isFinite(n) ? Math.floor(n) : MAX_EXPIRES));
   const prefix = `demos/${manifest.demoId}/`;
   const copy = structuredClone(manifest);
-  const images = [copy.before, ...copy.themes];
-  for (const t of copy.themes) if (t.swatch) images.push(t.swatch);
+  const images = [];
+  if (copy.before) images.push(copy.before);
+  for (const t of copy.themes || []) {
+    images.push(t);
+    if (t.swatch) images.push(t.swatch);
+  }
+  for (const s of copy.scenes || []) {
+    images.push(s.before);
+    for (const t of s.themes) {
+      images.push(t);
+      if (t.swatch) images.push(t.swatch);
+    }
+  }
   for (const img of images) {
     if (!keyOk(img.key, prefix)) throw new Error('key outside demo prefix');
   }

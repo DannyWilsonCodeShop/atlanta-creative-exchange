@@ -59,10 +59,14 @@ const m = JSON.parse(readFileSync(file, "utf8"));
 const r = validateManifest(m, demoId);
 if (!r.ok) { console.error("manifest invalid: rule " + r.rule); process.exit(1); }
 const p = `demos/${demoId}/`;
-if (m.before.key !== p + "before.jpg") { console.error("key mismatch: before"); process.exit(1); }
-for (const t of m.themes) {
+if (m.before && m.before.key !== p + "before.jpg") { console.error("key mismatch: before"); process.exit(1); }
+for (const t of m.themes || []) {
   if (t.key !== `${p}themes/${t.id}.jpg`) { console.error("key mismatch: theme"); process.exit(1); }
   if (t.swatch && t.swatch.key !== `${p}swatches/${t.id}.jpg`) { console.error("key mismatch: swatch"); process.exit(1); }
+}
+for (const s of m.scenes || []) {
+  const keys = [s.before.key, ...s.themes.flatMap((t) => [t.key, ...(t.swatch ? [t.swatch.key] : [])])];
+  for (const k of keys) if (!k.endsWith(".jpg")) { console.error("key mismatch: scene"); process.exit(1); }
 }
 console.log("manifest valid");
 ' "$MANIFEST_MJS" "$FOLDER/manifest.json" "$DEMO_ID"
@@ -72,6 +76,23 @@ OUT="$TMP/out"
 [ -n "$KEEP" ] && OUT="$KEEP"
 node "$HERE/demo-prep.mjs" "$FOLDER" "$OUT"
 cp "$FOLDER/manifest.json" "$OUT/manifest.json"
+
+# Every manifest image key must exist among the produced files.
+node --input-type=module -e '
+import { readFileSync, existsSync } from "node:fs";
+const [file, out, demoId] = process.argv.slice(1);
+const m = JSON.parse(readFileSync(file, "utf8"));
+const p = `demos/${demoId}/`;
+const imgs = [m.before, ...(m.themes || [])];
+for (const t of m.themes || []) if (t.swatch) imgs.push(t.swatch);
+for (const s of m.scenes || []) {
+  imgs.push(s.before);
+  for (const t of s.themes) { imgs.push(t); if (t.swatch) imgs.push(t.swatch); }
+}
+for (const i of imgs.filter(Boolean)) {
+  if (!existsSync(`${out}/${i.key.slice(p.length)}`)) { console.error("produced files do not match manifest keys"); process.exit(1); }
+}
+' "$OUT/manifest.json" "$OUT" "$DEMO_ID"
 
 COUNT="$(find "$OUT" -type f -name '*.jpg' | wc -l | tr -d ' ')"
 if [ "$DRY" -eq 1 ]; then
