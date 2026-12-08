@@ -329,6 +329,48 @@ test('optional brand block validates', () => {
     assert.deepEqual(validateManifest(m, ID), { ok: true });
   }
   bad((m) => { m.brand.sliderHandle = 'unicorn'; }, 'brand-sliderHandle');
+
+  const hi = () => ({
+    elf: { key: `${P}handles/elf.png`, alt: 'Elf handle' },
+    pumpkin: { key: `${P}handles/pumpkin.png`, alt: 'Pumpkin handle' },
+  });
+  const okM = withBrand();
+  okM.brand.handleImages = hi();
+  assert.deepEqual(validateManifest(okM, ID), { ok: true });
+  const partial = withBrand();
+  partial.brand.handleImages = { elf: hi().elf };
+  assert.deepEqual(validateManifest(partial, ID), { ok: true });
+  bad((m) => { m.brand.handleImages = 'x'; }, 'brand-handleImages');
+  bad((m) => { m.brand.handleImages = { ...hi(), default: hi().elf }; }, 'brand-handleImages');
+  bad((m) => { m.brand.handleImages = hi(); m.brand.handleImages.elf.alt = ' '; }, 'brand-handleImages');
+  bad((m) => { m.brand.handleImages = hi(); m.brand.handleImages.elf.key = `${P}handles/elf.jpg`; }, 'brand-handleImages');
+  bad((m) => { m.brand.handleImages = hi(); m.brand.handleImages.elf.key = `${P}themes/elf.png`; }, 'brand-handleImages');
+  bad((m) => { m.brand.handleImages = hi(); m.brand.handleImages.elf.key = `${P}handles/../x.png`; }, 'brand-handleImages');
+  bad((m) => { m.brand.handleImages = hi(); m.brand.handleImages.pumpkin.key = 'demos/other/handles/p.png'; }, 'brand-handleImages');
+
+});
+
+test('withSignedUrls signs handle images with capped expiry and prefix check', async () => {
+  const okM = fixture();
+  okM.brand = {
+    handleImages: {
+      elf: { key: `${P}handles/elf.png`, alt: 'Elf handle' },
+      pumpkin: { key: `${P}handles/pumpkin.png`, alt: 'Pumpkin handle' },
+    },
+  };
+  const calls = [];
+  const out = await withSignedUrls(okM, async ({ key, expiresIn }) => {
+    calls.push({ key, expiresIn });
+    return `https://x/${key}`;
+  }, 99999);
+  assert.ok(out.brand.handleImages.elf.url && out.brand.handleImages.pumpkin.url);
+  assert.ok(calls.every((c) => c.expiresIn === MAX_EXPIRES));
+  assert.equal(okM.brand.handleImages.elf.url, undefined);
+  const evil = structuredClone(okM);
+  evil.brand.handleImages.elf.key = 'demos/other/handles/e.png';
+  let n = 0;
+  await assert.rejects(withSignedUrls(evil, async () => { n++; return 'u'; }, 900));
+  assert.equal(n, 0);
 });
 
 const sceneFixture = (id, aspect = '4:5') => ({

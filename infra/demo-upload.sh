@@ -68,6 +68,9 @@ for (const s of m.scenes || []) {
   const keys = [s.before.key, ...s.themes.flatMap((t) => [t.key, ...(t.swatch ? [t.swatch.key] : [])])];
   for (const k of keys) if (!k.endsWith(".jpg")) { console.error("key mismatch: scene"); process.exit(1); }
 }
+for (const h of Object.values((m.brand && m.brand.handleImages) || {})) {
+  if (!h.key.startsWith(p + "handles/") || !h.key.endsWith(".png")) { console.error("key mismatch: handle"); process.exit(1); }
+}
 console.log("manifest valid");
 ' "$MANIFEST_MJS" "$FOLDER/manifest.json" "$DEMO_ID"
 
@@ -89,15 +92,16 @@ for (const s of m.scenes || []) {
   imgs.push(s.before);
   for (const t of s.themes) { imgs.push(t); if (t.swatch) imgs.push(t.swatch); }
 }
+imgs.push(...Object.values((m.brand && m.brand.handleImages) || {}));
 for (const i of imgs.filter(Boolean)) {
   if (!existsSync(`${out}/${i.key.slice(p.length)}`)) { console.error("produced files do not match manifest keys"); process.exit(1); }
 }
 ' "$OUT/manifest.json" "$OUT" "$DEMO_ID"
 
-COUNT="$(find "$OUT" -type f -name '*.jpg' | wc -l | tr -d ' ')"
+COUNT="$(find "$OUT" -type f \( -name '*.jpg' -o -name '*.png' \) | wc -l | tr -d ' ')"
 if [ "$DRY" -eq 1 ]; then
   echo "dry-run: demoId=$DEMO_ID images=$COUNT (nothing uploaded)"
-  if [ -n "$KEEP" ]; then find "$OUT" -type f -name '*.jpg' | sort; fi
+  if [ -n "$KEEP" ]; then find "$OUT" -type f \( -name '*.jpg' -o -name '*.png' \) | sort; fi
   exit 0
 fi
 
@@ -107,6 +111,11 @@ while IFS= read -r f; do
   aws s3 cp "$f" "$DEST/$rel" --region "$REGION" --sse AES256 --content-type image/jpeg \
     --cache-control "private, max-age=300" --only-show-errors
 done < <(find "$OUT" -type f -name '*.jpg')
+while IFS= read -r f; do
+  rel="${f#"$OUT"/}"
+  aws s3 cp "$f" "$DEST/$rel" --region "$REGION" --sse AES256 --content-type image/png \
+    --cache-control "private, max-age=300" --only-show-errors
+done < <(find "$OUT" -type f -name '*.png')
 aws s3 cp "$OUT/manifest.json" "$DEST/manifest.json" --region "$REGION" --sse AES256 \
   --content-type application/json --cache-control "private, max-age=300" --only-show-errors
 

@@ -170,6 +170,15 @@ export function validateManifest(obj, demoId) {
     for (const v of Object.values(b.colors)) if (typeof v !== 'string' || !HEX_RE.test(v)) return fail('brand-colors');
     if (!BRAND_FONTS.includes(b.font)) return fail('brand-font');
     if (b.sliderHandle !== undefined && !HANDLES.includes(b.sliderHandle)) return fail('brand-sliderHandle');
+    if (b.handleImages !== undefined) {
+      if (!isObj(b.handleImages)) return fail('brand-handleImages');
+      const hp = `${prefix}handles/`;
+      for (const [name, img] of Object.entries(b.handleImages)) {
+        if (name !== 'elf' && name !== 'pumpkin') return fail('brand-handleImages');
+        if (!isObj(img) || !isStr(img.alt)) return fail('brand-handleImages');
+        if (!isStr(img.key) || !keyOk(img.key, hp) || !img.key.endsWith('.png')) return fail('brand-handleImages');
+      }
+    }
   }
 
   const hasScenes = obj.scenes !== undefined;
@@ -262,6 +271,8 @@ export async function withSignedUrls(manifest, presign, expiresIn) {
       if (t.swatch) images.push(t.swatch);
     }
   }
+  const hi = copy.brand && copy.brand.handleImages;
+  if (hi) for (const img of Object.values(hi)) images.push(img);
   for (const img of images) {
     if (!keyOk(img.key, prefix)) throw new Error('key outside demo prefix');
   }

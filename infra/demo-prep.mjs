@@ -1,6 +1,7 @@
 // Usage: node demo-prep.mjs <folder> <outdir>
 // Center-crops (cover) each image to 1000x1250 JPEG q82 using sips.
 // Optional offsets.json: { "<name>": {dx,dy} } where name is "before" or a theme id.
+// Optional brand.handleImages: <folder>/handles/*.png -> PNG with alpha, max height 200.
 // Prints only counts and sizes.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs';
@@ -43,6 +44,45 @@ function prep(src, dest, name) {
   }
   return Math.round(statSync(dest).size / 1024);
 }
+
+// Slider handle images (optional): PNG with alpha, max height 200, aspect kept.
+// Source: <folder>/handles/<name>.png; output at the manifest key (relative to demos/<demoId>/).
+function prepHandles() {
+  const hi = manifest.brand && manifest.brand.handleImages;
+  if (!hi) return;
+  const MAXH = 200;
+  const prefix = `demos/${basename(resolve(folder))}/handles/`;
+  const sizes = [];
+  for (const img of Object.values(hi)) {
+    const k = img && img.key;
+    if (typeof k !== 'string' || !k.startsWith(prefix) || k.includes('..') || !k.endsWith('.png')) {
+      console.error('bad handle key');
+      process.exit(1);
+    }
+    const rel = k.slice(prefix.length);
+    const src = join(folder, 'handles', rel);
+    if (!existsSync(src)) {
+      console.error('missing handle image');
+      process.exit(1);
+    }
+    const to = join(out, 'handles', rel);
+    mkdirSync(dirname(to), { recursive: true });
+    const [w, h] = dims(src);
+    if (h > MAXH) {
+      sips('-z', String(MAXH), String(Math.max(1, Math.round((w * MAXH) / h))), '-s', 'format', 'png', src, '--out', to);
+    } else {
+      sips('-s', 'format', 'png', src, '--out', to);
+    }
+    const [ow, oh] = dims(to);
+    if (oh > MAXH || ow < 1) {
+      console.error('bad handle size');
+      process.exit(1);
+    }
+    sizes.push(Math.round(statSync(to).size / 1024));
+  }
+  console.log(`prepared ${sizes.length} handle images; sizes KB: ${sizes.join(', ')}`);
+}
+prepHandles();
 
 const SW = 400;
 if (Array.isArray(manifest.scenes)) {
