@@ -78,7 +78,7 @@ export function makeHandler(deps) {
 
       if (route === 'admin/list') {
         const index = await loadIndex();
-        const demos = index.map((e) => ({ demoId: e.demoId, title: e.title, viewerCount: e.viewers.length }));
+        const demos = index.map((e) => ({ demoId: e.demoId, title: e.title, viewerCount: e.viewers.length, leadId: e.leadId ?? null }));
         return respond(200, { demos }, origin);
       }
 

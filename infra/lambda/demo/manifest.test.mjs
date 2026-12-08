@@ -91,6 +91,11 @@ test('validateIndex', () => {
   assert.equal(validateIndex([a, { demoId: 'other_id2', title: 'T', viewers: ['s1'] }]).rule, 'viewer-unique');
   assert.equal(validateIndex([{ ...a, demoId: 'x' }]).rule, 'demoId-format');
   assert.equal(validateIndex([{ ...a, viewers: [''] }]).rule, 'viewers');
+  const b = { demoId: 'other_id2', title: 'T', viewers: ['s2'] };
+  assert.deepEqual(validateIndex([{ ...a, leadId: 'lead-1' }, { ...b, leadId: 'lead-2' }]), { ok: true });
+  assert.equal(validateIndex([{ ...a, leadId: 'lead-1' }, { ...b, leadId: 'lead-1' }]).rule, 'leadId-unique');
+  assert.equal(validateIndex([{ ...a, leadId: 'bad id!' }]).rule, 'leadId-format');
+  assert.equal(validateIndex([{ ...a, leadId: 5 }]).rule, 'leadId-format');
 });
 
 test('withSignedUrls clamps expiry, adds urls, does not mutate', async () => {

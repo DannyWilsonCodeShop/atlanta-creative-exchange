@@ -1,4 +1,5 @@
 export const DEMO_ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
+export const LEAD_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export const MAX_EXPIRES = 900;
 
 const SLUG_RE = /^[a-z0-9-]+$/;
@@ -18,6 +19,7 @@ export function validateIndex(index) {
   if (!Array.isArray(index)) return fail('index-array');
   const ids = new Set();
   const subs = new Set();
+  const leads = new Set();
   for (const entry of index) {
     if (!isObj(entry)) return fail('entry-object');
     if (typeof entry.demoId !== 'string' || !DEMO_ID_RE.test(entry.demoId)) return fail('demoId-format');
@@ -25,6 +27,11 @@ export function validateIndex(index) {
     if (!Array.isArray(entry.viewers) || !entry.viewers.every(isStr)) return fail('viewers');
     if (ids.has(entry.demoId)) return fail('demoId-unique');
     ids.add(entry.demoId);
+    if (entry.leadId !== undefined) {
+      if (typeof entry.leadId !== 'string' || !LEAD_ID_RE.test(entry.leadId)) return fail('leadId-format');
+      if (leads.has(entry.leadId)) return fail('leadId-unique');
+      leads.add(entry.leadId);
+    }
     for (const sub of new Set(entry.viewers)) {
       if (subs.has(sub)) return fail('viewer-unique');
       subs.add(sub);

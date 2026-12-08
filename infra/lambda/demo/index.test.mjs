@@ -54,3 +54,15 @@ test('client/mine returns the granted demo with signed urls', async () => {
 test('client/mine is 404 for an ungranted user', async () => {
   assert.equal((await handler(ev('/demo/client/mine', { sub: 'other' }))).statusCode, 404);
 });
+
+test('admin/list includes the attached leadId (null when none)', async () => {
+  const h = makeHandler({
+    getJson: async (k) => k === 'demos/index.json'
+      ? [{ demoId: ID, title: 'T', viewers: [], leadId: 'lead-1' }, { demoId: 'demo_other', title: 'U', viewers: [] }]
+      : null,
+    presign: async () => 'x',
+  });
+  const r = await h(ev('/demo/admin/list', { sub: 'a', 'cognito:groups': ['owner'] }));
+  assert.equal(r.statusCode, 200);
+  assert.deepEqual(JSON.parse(r.body).demos.map((d) => d.leadId), ['lead-1', null]);
+});
