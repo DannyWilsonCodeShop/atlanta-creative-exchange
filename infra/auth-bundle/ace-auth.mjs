@@ -17,16 +17,21 @@ import {
 
 const COOKIE_DOMAIN = '.atlantacreativeexchange.com';
 
-if (shouldUseSharedCookies(location.hostname)) {
-  cognitoUserPoolsTokenProvider.setKeyValueStorage(
-    new CookieStorage({
-      domain: COOKIE_DOMAIN,
-      path: '/',
-      expires: 30,
-      secure: true,
-      sameSite: 'lax',
-    }),
-  );
+const useSharedCookies = shouldUseSharedCookies(location.hostname);
+
+if (useSharedCookies) {
+  // Earlier builds stored tokens in localStorage. Drop them (tokens are not
+  // copied) so users sign in again and get shared cookies.
+  try {
+    const stale = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('CognitoIdentityServiceProvider.')) stale.push(k);
+    }
+    stale.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // localStorage unavailable; nothing to clean up.
+  }
 }
 
 Amplify.configure({
@@ -37,6 +42,20 @@ Amplify.configure({
     },
   },
 });
+
+// Must run AFTER Amplify.configure: configure re-sets the token provider's
+// storage to the default (localStorage), which would override this.
+if (useSharedCookies) {
+  cognitoUserPoolsTokenProvider.setKeyValueStorage(
+    new CookieStorage({
+      domain: COOKIE_DOMAIN,
+      path: '/',
+      expires: 30,
+      secure: true,
+      sameSite: 'lax',
+    }),
+  );
+}
 
 class AuthError extends Error {
   constructor(code) {
