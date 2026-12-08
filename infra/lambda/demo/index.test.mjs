@@ -5,9 +5,19 @@ import { makeHandler } from './index.mjs';
 const ID = 'demo_abc123';
 const manifest = {
   demoId: ID, title: 'Example Project', preparedFor: 'Example Client', date: 'January 2030',
-  summary: 's', ask: { text: 't', steps: ['a'], outcome: 'o' },
-  phases: [{ name: 'P', includes: 'I', price: '$1' }],
-  estimateNote: 'e', scopeNote: 's', paymentOptions: [], ongoing: 'og',
+  summary: 's',
+  cover: {
+    mark: 'm', headline: 'h', lede: 'l', note: 'n',
+    tile: { label: 'L', title: 'T', description: 'D' },
+    investment: {
+      eyebrow: 'e', heading: 'h', intro: 'i', lead: 'l',
+      tiers: [{ name: 'N', tagline: 't', price: '$1', priceNote: 'p', includes: ['x'], foot: 'f' }],
+      ongoing: { title: 'o', text: 'o' },
+      why: { heading: 'w', text: 'w', points: [{ title: 'p', text: 'q' }] },
+      nextStep: { title: 'n', text: 'n' },
+      terms: ['t'],
+    },
+  },
   contact: { email: 'x@example.com' },
   before: { key: `demos/${ID}/before.jpg`, alt: 'b' },
   themes: ['a', 'b', 'c', 'd', 'e'].map((t) => ({ id: t, name: t, alt: t, key: `demos/${ID}/themes/${t}.jpg` })),

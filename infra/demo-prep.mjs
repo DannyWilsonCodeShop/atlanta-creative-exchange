@@ -49,3 +49,42 @@ for (const t of manifest.themes) {
   sizes.push(prep(find(join(folder, 'themes', t.id)), join(out, 'themes', `${t.id}.jpg`), t.id));
 }
 console.log(`prepared ${sizes.length} images; sizes KB: ${sizes.join(', ')}`);
+
+// Swatches: only for themes whose manifest entry has `swatch`.
+const SW = 400;
+const swatchThemes = manifest.themes.filter((t) => t.swatch);
+if (swatchThemes.length) {
+  mkdirSync(join(out, 'swatches'), { recursive: true });
+  const regions = existsSync(join(folder, 'swatches.json'))
+    ? JSON.parse(readFileSync(join(folder, 'swatches.json'), 'utf8'))
+    : {};
+  const swSizes = [];
+  for (const t of swatchThemes) {
+    const dest = join(out, 'swatches', `${t.id}.jpg`);
+    const supplied = ['png', 'jpg'].map((e) => join(folder, 'swatches', `${t.id}.${e}`)).find(existsSync);
+    if (supplied) {
+      const [w, h] = dims(supplied);
+      const side = Math.min(w, h);
+      sips('-s', 'format', 'jpeg', '-s', 'formatOptions', '82', supplied, '--out', dest);
+      sips('-c', String(side), String(side), dest); // centered
+      sips('-z', String(SW), String(SW), dest);
+    } else {
+      const src = join(out, 'themes', `${t.id}.jpg`);
+      const r = regions[t.id] || {};
+      const num = (v, d) => (Number.isFinite(Number(v)) && v !== undefined && v !== null ? Number(v) : d);
+      const size = Math.min(Math.max(Math.round(num(r.size, 420)), 1), W);
+      const x = Math.min(Math.max(Math.round(num(r.x, 290)), 0), W - size);
+      const y = Math.min(Math.max(Math.round(num(r.y, 470)), 0), H - size);
+      sips('-s', 'format', 'jpeg', '-s', 'formatOptions', '82', src, '--out', dest);
+      sips('-c', String(size), String(size), '--cropOffset', String(y), String(x), dest);
+      sips('-z', String(SW), String(SW), dest);
+    }
+    const [ow, oh] = dims(dest);
+    if (ow !== SW || oh !== SW) {
+      console.error('bad swatch size');
+      process.exit(1);
+    }
+    swSizes.push(Math.round(statSync(dest).size / 1024));
+  }
+  console.log(`prepared ${swSizes.length} swatches; sizes KB: ${swSizes.join(', ')}`);
+}

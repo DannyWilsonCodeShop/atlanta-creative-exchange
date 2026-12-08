@@ -31,32 +31,73 @@ function keyOk(key, prefix) {
   return typeof key === 'string' && key.startsWith(prefix) && key.length > prefix.length && !key.includes('..');
 }
 
+// Returns a rule name on failure, or null when the cover is valid.
+function validateCover(c) {
+  if (!isObj(c)) return 'cover';
+  if (!isStr(c.mark) || !isStr(c.headline) || !isStr(c.lede) || !isStr(c.note)) return 'cover';
+  if (!isObj(c.tile) || !isStr(c.tile.label) || !isStr(c.tile.title) || !isStr(c.tile.description)) return 'cover-tile';
+  const inv = c.investment;
+  if (!isObj(inv)) return 'cover';
+  for (const f of ['eyebrow', 'heading', 'intro', 'lead']) if (!isStr(inv[f])) return 'cover';
+  if (!Array.isArray(inv.tiers) || inv.tiers.length < 1 || inv.tiers.length > 4) return 'cover-tiers';
+  let recommended = 0;
+  for (const t of inv.tiers) {
+    if (!isObj(t)) return 'cover-tiers';
+    for (const f of ['name', 'tagline', 'price', 'priceNote', 'foot']) if (!isStr(t[f])) return 'cover-tiers';
+    if (!Array.isArray(t.includes) || t.includes.length < 1 || !t.includes.every(isStr)) return 'cover-tiers';
+    if (t.recommended !== undefined && typeof t.recommended !== 'boolean') return 'cover-tiers';
+    if (t.recommended === true) recommended++;
+  }
+  if (recommended > 1) return 'cover-recommended';
+  if (!isObj(inv.ongoing) || !isStr(inv.ongoing.text)) return 'cover-ongoing';
+  if (!isObj(inv.why) || !isStr(inv.why.heading) || !isStr(inv.why.text)) return 'cover-why';
+  const pts = inv.why.points;
+  if (!Array.isArray(pts) || pts.length < 1 || pts.length > 6) return 'cover-why-points';
+  for (const p of pts) if (!isObj(p) || !isStr(p.title) || !isStr(p.text)) return 'cover-why-points';
+  if (!isObj(inv.nextStep) || !isStr(inv.nextStep.text)) return 'cover-nextStep';
+  if (!Array.isArray(inv.terms) || !inv.terms.every(isStr)) return 'cover-terms';
+  return null;
+}
+
 export function validateManifest(obj, demoId) {
   if (typeof demoId !== 'string' || !DEMO_ID_RE.test(demoId)) return fail('demoId-format');
   if (!isObj(obj)) return fail('manifest-object');
   if (obj.demoId !== demoId) return fail('demoId-match');
   const prefix = `demos/${demoId}/`;
+  const swatchPrefix = `${prefix}swatches/`;
 
-  for (const f of ['title', 'preparedFor', 'date', 'summary', 'estimateNote', 'scopeNote', 'ongoing']) {
+  for (const f of ['title', 'preparedFor', 'date', 'summary']) {
     if (!isStr(obj[f])) return fail(f);
   }
-  if (!isObj(obj.ask)) return fail('ask');
-  if (!isStr(obj.ask.text)) return fail('ask.text');
-  if (!isStr(obj.ask.outcome)) return fail('ask.outcome');
-  if (!Array.isArray(obj.ask.steps) || !obj.ask.steps.every((s) => typeof s === 'string')) return fail('ask.steps');
   if (!isObj(obj.contact) || !isStr(obj.contact.email)) return fail('contact.email');
 
-  if (!Array.isArray(obj.phases) || obj.phases.length < 1) return fail('phases');
-  for (const p of obj.phases) {
-    if (!isObj(p) || !isStr(p.name) || !isStr(p.includes) || !isStr(p.price)) return fail('phases');
-  }
+  const coverRule = validateCover(obj.cover);
+  if (coverRule) return fail(coverRule);
 
-  if (!Array.isArray(obj.paymentOptions)) return fail('paymentOptions');
-  for (const po of obj.paymentOptions) {
-    if (!isObj(po) || !isStr(po.phase) || !Array.isArray(po.options) || !po.options.every(isStr)) {
-      return fail('paymentOptions');
+  // Legacy fields: optional, shape-checked only when present.
+  for (const f of ['estimateNote', 'scopeNote', 'ongoing']) {
+    if (obj[f] !== undefined && !isStr(obj[f])) return fail(f);
+  }
+  if (obj.ask !== undefined) {
+    if (!isObj(obj.ask)) return fail('ask');
+    if (!isStr(obj.ask.text)) return fail('ask.text');
+    if (!isStr(obj.ask.outcome)) return fail('ask.outcome');
+    if (!Array.isArray(obj.ask.steps) || !obj.ask.steps.every((s) => typeof s === 'string')) return fail('ask.steps');
+  }
+  if (obj.phases !== undefined) {
+    if (!Array.isArray(obj.phases) || obj.phases.length < 1) return fail('phases');
+    for (const p of obj.phases) {
+      if (!isObj(p) || !isStr(p.name) || !isStr(p.includes) || !isStr(p.price)) return fail('phases');
     }
-    if (po.note !== undefined && typeof po.note !== 'string') return fail('paymentOptions');
+  }
+  if (obj.paymentOptions !== undefined) {
+    if (!Array.isArray(obj.paymentOptions)) return fail('paymentOptions');
+    for (const po of obj.paymentOptions) {
+      if (!isObj(po) || !isStr(po.phase) || !Array.isArray(po.options) || !po.options.every(isStr)) {
+        return fail('paymentOptions');
+      }
+      if (po.note !== undefined && typeof po.note !== 'string') return fail('paymentOptions');
+    }
   }
 
   if (!isObj(obj.before) || !isStr(obj.before.alt)) return fail('before.alt');
@@ -74,6 +115,11 @@ export function validateManifest(obj, demoId) {
     if (!isStr(t.alt)) return fail('theme-alt');
     if (!isStr(t.key)) return fail('theme-key');
     if (!keyOk(t.key, prefix)) return fail('key-prefix');
+    if (t.swatch !== undefined) {
+      if (!isObj(t.swatch)) return fail('swatch-key');
+      if (!isStr(t.swatch.key) || !keyOk(t.swatch.key, swatchPrefix)) return fail('swatch-key');
+      if (!isStr(t.swatch.alt)) return fail('swatch-alt');
+    }
   }
   if (typeof obj.previewThemeId !== 'string' || !ids.has(obj.previewThemeId)) return fail('previewThemeId');
   return ok();
@@ -85,6 +131,7 @@ export async function withSignedUrls(manifest, presign, expiresIn) {
   const prefix = `demos/${manifest.demoId}/`;
   const copy = structuredClone(manifest);
   const images = [copy.before, ...copy.themes];
+  for (const t of copy.themes) if (t.swatch) images.push(t.swatch);
   for (const img of images) {
     if (!keyOk(img.key, prefix)) throw new Error('key outside demo prefix');
   }
